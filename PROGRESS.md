@@ -1,0 +1,17 @@
+# Atlas — Progreso v1
+
+Registro de avance paso a paso de Atlas (macOS 27.2, SwiftUI + AppKit, sin Sandbox).
+
+## Pasos de la v1
+- [x] **Paso 1:** Ventana base a pantalla completa sin bordes con `Esc` para cerrar
+- [x] **Paso 2:** Manejo del permiso de Grabación de pantalla (`CGPreflightScreenCaptureAccess` / `CGRequestScreenCaptureAccess`)
+- [x] **Paso 3:** Listar todas las ventanas de todos los Spaces con ScreenCaptureKit (`SCShareableContent`) + filtro limpio
+- [x] **Paso 4:** Cuadrícula con ícono y título
+- [x] **Paso 5:** Miniaturas reales en paralelo (`SCScreenshotManager.captureScreenshot`)
+- [x] **Paso 6:** Orden alfabético por nombre de app + estilo flotante Exposé base
+- [ ] **Paso 7:** Indicador de Space por ventana (módulo `PrivateAPI/`)
+- [ ] **Paso 8:** Tira de Spaces siempre visible
+- [ ] **Paso 9:** Clic en una miniatura para saltar a esa ventana (cambiar de Space y enfocar)
+
+## Mejoras pendientes (después de v1 core)
+- Layout dinámico a pantalla completa estilo Exposé (auto-escalar miniaturas para llenar todo el monitor sin scroll)

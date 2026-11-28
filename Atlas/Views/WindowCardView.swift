@@ -1,0 +1,117 @@
+import AppKit
+import SwiftUI
+
+struct WindowCardView: View {
+    let windowItem: WindowItem
+    let appIcon: NSImage?
+    let thumbnail: NSImage?
+
+    @State private var isHovered = false
+
+    private let thumbnailAreaHeight: CGFloat = 210
+
+    var body: some View {
+        VStack(spacing: 12) {
+            floatingThumbnailView
+                .frame(maxWidth: .infinity)
+                .frame(height: thumbnailAreaHeight)
+
+            titleLabelView
+        }
+        .scaleEffect(isHovered ? 1.03 : 1.0)
+        .animation(.easeOut(duration: 0.14), value: isHovered)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+    }
+
+    private var floatingThumbnailView: some View {
+        ZStack(alignment: .bottom) {
+            if let thumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(
+                                isHovered ? Color.accentColor : Color.white.opacity(0.18),
+                                lineWidth: isHovered ? 3 : 1
+                            )
+                    )
+                    .shadow(
+                        color: .black.opacity(isHovered ? 0.6 : 0.42),
+                        radius: isHovered ? 18 : 12,
+                        y: isHovered ? 10 : 6
+                    )
+            } else {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.white.opacity(0.08))
+                    .aspectRatio(16 / 10, contentMode: .fit)
+                    .overlay {
+                        appIconView(size: 56)
+                            .opacity(0.85)
+                    }
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(
+                                isHovered ? Color.accentColor : Color.white.opacity(0.18),
+                                lineWidth: isHovered ? 3 : 1
+                            )
+                    )
+                    .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
+            }
+
+            if thumbnail != nil {
+                appIconView(size: 36)
+                    .shadow(color: .black.opacity(0.55), radius: 6, y: 3)
+                    .offset(y: 12)
+            }
+        }
+        .padding(.bottom, 8)
+    }
+
+    private var titleLabelView: some View {
+        VStack(spacing: 2) {
+            Text(windowItem.title)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+
+            if windowItem.title != windowItem.appName {
+                Text(windowItem.appName)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .shadow(color: .black.opacity(0.8), radius: 2, y: 1)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(
+            Capsule(style: .continuous)
+                .fill(Color.black.opacity(isHovered ? 0.55 : 0.32))
+        )
+    }
+
+    @ViewBuilder
+    private func appIconView(size: CGFloat) -> some View {
+        if let appIcon {
+            Image(nsImage: appIcon)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+        } else {
+            Image(systemName: "macwindow")
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .foregroundStyle(.white.opacity(0.5))
+                .frame(width: size * 0.75, height: size * 0.75)
+        }
+    }
+}
