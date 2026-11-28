@@ -27,41 +27,13 @@ struct WindowCardView: View {
 
     private var floatingThumbnailView: some View {
         ZStack(alignment: .bottom) {
-            if let thumbnail {
-                Image(nsImage: thumbnail)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(
-                                isHovered ? Color.accentColor : Color.white.opacity(0.18),
-                                lineWidth: isHovered ? 3 : 1
-                            )
-                    )
-                    .shadow(
-                        color: .black.opacity(isHovered ? 0.6 : 0.42),
-                        radius: isHovered ? 18 : 12,
-                        y: isHovered ? 10 : 6
-                    )
-            } else {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.white.opacity(0.08))
-                    .aspectRatio(16 / 10, contentMode: .fit)
-                    .overlay {
-                        appIconView(size: 56)
-                            .opacity(0.85)
+            thumbnailImageOrFallback
+                .overlay(alignment: .topTrailing) {
+                    if let spaceLabel = windowItem.spaceLabel {
+                        spaceBadgeView(spaceLabel)
+                            .padding(8)
                     }
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(
-                                isHovered ? Color.accentColor : Color.white.opacity(0.18),
-                                lineWidth: isHovered ? 3 : 1
-                            )
-                    )
-                    .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
-            }
+                }
 
             if thumbnail != nil {
                 appIconView(size: 36)
@@ -70,6 +42,62 @@ struct WindowCardView: View {
             }
         }
         .padding(.bottom, 8)
+    }
+
+    @ViewBuilder
+    private var thumbnailImageOrFallback: some View {
+        if let thumbnail {
+            Image(nsImage: thumbnail)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(
+                            isHovered ? Color.accentColor : Color.white.opacity(0.18),
+                            lineWidth: isHovered ? 3 : 1
+                        )
+                )
+                .shadow(
+                    color: .black.opacity(isHovered ? 0.6 : 0.42),
+                    radius: isHovered ? 18 : 12,
+                    y: isHovered ? 10 : 6
+                )
+        } else {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(0.08))
+                .aspectRatio(16 / 10, contentMode: .fit)
+                .overlay {
+                    appIconView(size: 56)
+                        .opacity(0.85)
+                }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(
+                            isHovered ? Color.accentColor : Color.white.opacity(0.18),
+                            lineWidth: isHovered ? 3 : 1
+                        )
+                )
+                .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
+        }
+    }
+
+    private func spaceBadgeView(_ label: String) -> some View {
+        Text(label)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(Color.black.opacity(0.68))
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .stroke(Color.white.opacity(0.22), lineWidth: 0.75)
+            )
+            .shadow(color: .black.opacity(0.45), radius: 4, y: 2)
     }
 
     private var titleLabelView: some View {

@@ -9,4 +9,6 @@ struct WindowItem: Identifiable, Sendable {
     let title: String
     let frame: CGRect
     let isOnScreen: Bool
+    let spaceId: Int?
+    let spaceLabel: String?
 }

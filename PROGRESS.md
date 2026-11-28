@@ -9,7 +9,7 @@ Registro de avance paso a paso de Atlas (macOS 27.2, SwiftUI + AppKit, sin Sandb
 - [x] **Paso 4:** Cuadrícula con ícono y título
 - [x] **Paso 5:** Miniaturas reales en paralelo (`SCScreenshotManager.captureScreenshot`)
 - [x] **Paso 6:** Orden alfabético por nombre de app + estilo flotante Exposé base
-- [ ] **Paso 7:** Indicador de Space por ventana (módulo `PrivateAPI/`)
+- [x] **Paso 7:** Indicador de Space por ventana (módulo `PrivateAPI/` detrás de `SpacesProviding`)
 - [ ] **Paso 8:** Tira de Spaces siempre visible
 - [ ] **Paso 9:** Clic en una miniatura para saltar a esa ventana (cambiar de Space y enfocar)
 

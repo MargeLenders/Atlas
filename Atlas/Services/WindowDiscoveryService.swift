@@ -7,13 +7,19 @@ import ScreenCaptureKit
 final class WindowDiscoveryService {
     private let logger = Logger(subsystem: "com.miguel.Atlas", category: "WindowDiscovery")
     private let thumbnailService = WindowThumbnailService()
+    private let spacesProvider: any SpacesProviding
 
     private(set) var windows: [WindowItem] = []
+    private(set) var spaces: [SpaceInfo] = []
     private(set) var thumbnailsByWindowId: [CGWindowID: NSImage] = [:]
     private(set) var isLoading = false
 
     private var appIconsByProcessId: [pid_t: NSImage] = [:]
     private var thumbnailLoadTask: Task<Void, Never>?
+
+    init(spacesProvider: any SpacesProviding = SkyLightSpacesProvider()) {
+        self.spacesProvider = spacesProvider
+    }
 
     func icon(for processId: pid_t) -> NSImage? {
         appIconsByProcessId[processId]
@@ -33,6 +39,10 @@ final class WindowDiscoveryService {
                 true,
                 onScreenWindowsOnly: false
             )
+
+            let discoveredSpaces = spacesProvider.fetchSpaces()
+            spaces = discoveredSpaces
+            let spacesById = Dictionary(uniqueKeysWithValues: discoveredSpaces.map { ($0.id, $0) })
 
             let currentProcessId = ProcessInfo.processInfo.processIdentifier
             let regularApps = NSWorkspace.shared.runningApplications.filter {
@@ -68,6 +78,7 @@ final class WindowDiscoveryService {
                 guard !isHiddenUntitledInactiveWindow, !isGhostUntitledWindow else { continue }
 
                 let displayTitle = rawTitle.isEmpty ? owningApp.applicationName : rawTitle
+                let matchedSpace = resolveSpace(for: scWindow.windowID, spacesById: spacesById)
 
                 let item = WindowItem(
                     id: scWindow.windowID,
@@ -76,7 +87,9 @@ final class WindowDiscoveryService {
                     processId: owningApp.processID,
                     title: displayTitle,
                     frame: scWindow.frame,
-                    isOnScreen: scWindow.isOnScreen
+                    isOnScreen: scWindow.isOnScreen,
+                    spaceId: matchedSpace?.id,
+                    spaceLabel: matchedSpace?.name
                 )
                 discoveredItems.append(item)
                 scWindowsById[scWindow.windowID] = scWindow
@@ -110,6 +123,17 @@ final class WindowDiscoveryService {
         }
     }
 
+    private func resolveSpace(for windowId: CGWindowID, spacesById: [Int: SpaceInfo]) -> SpaceInfo? {
+        guard !spacesById.isEmpty else { return nil }
+        let windowSpaceIds = spacesProvider.spaceIds(for: windowId)
+        for spaceId in windowSpaceIds {
+            if let spaceInfo = spacesById[spaceId] {
+                return spaceInfo
+            }
+        }
+        return nil
+    }
+
     private func startThumbnailLoading(for targets: [(CGWindowID, SCWindow)]) {
         let service = thumbnailService
         thumbnailLoadTask = Task { [weak self] in
@@ -135,13 +159,13 @@ final class WindowDiscoveryService {
     }
 
     private func logDiscoveredWindows(_ items: [WindowItem], totalRawCount: Int) {
-        print("=== Atlas: \(items.count) ventanas encontradas (de \(totalRawCount) brutas) ===")
+        print("=== Atlas: \(items.count) ventanas encontradas (de \(totalRawCount) brutas), \(spaces.count) Spaces ===")
         for (index, item) in items.enumerated() {
-            let screenStatus = item.isOnScreen ? "en pantalla" : "otro Space/oculta"
+            let spaceText = item.spaceLabel ?? "sin Space"
             let sizeText = "\(Int(item.frame.width))x\(Int(item.frame.height))"
-            print("  \(index + 1). [\(item.appName)] \(item.title) (id: \(item.id), \(sizeText), \(screenStatus))")
+            print("  \(index + 1). [\(item.appName)] \(item.title) — \(spaceText) (id: \(item.id), \(sizeText))")
         }
         print("=== Fin de lista ===")
-        logger.info("Ventanas descubiertas: \(items.count, privacy: .public) (brutas: \(totalRawCount, privacy: .public))")
+        logger.info("Ventanas descubiertas: \(items.count, privacy: .public), Spaces: \(self.spaces.count, privacy: .public)")
     }
 }
