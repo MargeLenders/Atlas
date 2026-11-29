@@ -80,6 +80,12 @@ final class WindowDiscoveryService {
                 let displayTitle = rawTitle.isEmpty ? owningApp.applicationName : rawTitle
                 let matchedSpace = resolveSpace(for: scWindow.windowID, spacesById: spacesById)
 
+                // Si obtuvimos Spaces de SkyLight, descartamos ventanas fantasmas que no están
+                // asignadas a ningún Space (como ventanas internas/cerradas de Mail o Xcode).
+                if !spacesById.isEmpty && matchedSpace == nil {
+                    continue
+                }
+
                 let item = WindowItem(
                     id: scWindow.windowID,
                     appName: owningApp.applicationName,
