@@ -11,6 +11,12 @@ struct OverlayView: View {
         ZStack {
             Color.black.opacity(0.78)
                 .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if permissionService.hasPermission {
+                        onDismiss()
+                    }
+                }
 
             if showsContent {
                 if permissionService.hasPermission {

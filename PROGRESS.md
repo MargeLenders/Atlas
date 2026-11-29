@@ -17,3 +17,4 @@ Registro de avance paso a paso de Atlas (macOS 27.2, SwiftUI + AppKit, sin Sandb
 - [x] Layout dinámico a pantalla completa estilo Exposé (auto-escala filas, columnas y miniaturas para llenar todo el monitor con filas centradas)
 - [x] Filtrado de ventanas fantasma sin Space asignado (cuando SkyLight devuelve Spaces) y firma estable `Apple Development`
 - [x] Miniaturas visuales `16:10` de cada Space en la tira superior (estilo Mission Control, grandes `188×116 px`, centradas horizontalmente y sin encabezado de texto)
+- [x] Clic en el fondo vacío cierra Atlas (como Mission Control)
