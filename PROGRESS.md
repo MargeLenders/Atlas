@@ -13,5 +13,5 @@ Registro de avance paso a paso de Atlas (macOS 27.2, SwiftUI + AppKit, sin Sandb
 - [x] **Paso 8:** Tira de Spaces siempre visible (`SpacesStripView`) con conteo y filtro opcional
 - [x] **Paso 9:** Clic en una miniatura para saltar a esa ventana (cambiar de Space, desminimizar y enfocar)
 
-## Mejoras pendientes (después de v1 core)
-- Layout dinámico a pantalla completa estilo Exposé (auto-escalar miniaturas para llenar todo el monitor sin scroll)
+## Mejoras aplicadas
+- [x] Layout dinámico a pantalla completa estilo Exposé (auto-escala filas, columnas y miniaturas para llenar todo el monitor con filas centradas)

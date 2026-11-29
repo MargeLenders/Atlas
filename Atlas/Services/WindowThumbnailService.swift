@@ -5,8 +5,8 @@ import ScreenCaptureKit
 
 struct WindowThumbnailService {
     private let logger = Logger(subsystem: "com.miguel.Atlas", category: "WindowThumbnail")
-    private let maxThumbnailWidth: CGFloat = 800
-    private let maxThumbnailHeight: CGFloat = 560
+    private let maxThumbnailWidth: CGFloat = 1100
+    private let maxThumbnailHeight: CGFloat = 760
 
     func captureThumbnail(for scWindow: SCWindow) async -> CGImage? {
         let contentFilter = SCContentFilter(desktopIndependentWindow: scWindow)

@@ -5,19 +5,19 @@ struct WindowCardView: View {
     let windowItem: WindowItem
     let appIcon: NSImage?
     let thumbnail: NSImage?
+    let maxThumbnailWidth: CGFloat
+    let maxThumbnailHeight: CGFloat
     let onSelect: () -> Void
 
     @State private var isHovered = false
 
-    private let thumbnailAreaHeight: CGFloat = 210
-
     var body: some View {
         VStack(spacing: 12) {
             floatingThumbnailView
-                .frame(maxWidth: .infinity)
-                .frame(height: thumbnailAreaHeight)
+                .frame(width: maxThumbnailWidth, height: maxThumbnailHeight)
 
             titleLabelView
+                .frame(maxWidth: maxThumbnailWidth)
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -36,17 +36,21 @@ struct WindowCardView: View {
                 .overlay(alignment: .topTrailing) {
                     if let spaceLabel = windowItem.spaceLabel {
                         spaceBadgeView(spaceLabel)
-                            .padding(8)
+                            .padding(10)
                     }
                 }
 
             if thumbnail != nil {
-                appIconView(size: 36)
+                appIconView(size: iconOverlaySize)
                     .shadow(color: .black.opacity(0.55), radius: 6, y: 3)
-                    .offset(y: 12)
+                    .offset(y: iconOverlaySize * 0.34)
             }
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, iconOverlaySize * 0.28)
+    }
+
+    private var iconOverlaySize: CGFloat {
+        min(max(maxThumbnailHeight * 0.15, 32), 46)
     }
 
     @ViewBuilder
@@ -56,43 +60,43 @@ struct WindowCardView: View {
                 .resizable()
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .stroke(
                             isHovered ? Color.accentColor : Color.white.opacity(0.18),
                             lineWidth: isHovered ? 3 : 1
                         )
                 )
                 .shadow(
-                    color: .black.opacity(isHovered ? 0.6 : 0.42),
-                    radius: isHovered ? 18 : 12,
-                    y: isHovered ? 10 : 6
+                    color: .black.opacity(isHovered ? 0.62 : 0.45),
+                    radius: isHovered ? 22 : 14,
+                    y: isHovered ? 12 : 7
                 )
         } else {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color.white.opacity(0.08))
                 .aspectRatio(16 / 10, contentMode: .fit)
                 .overlay {
-                    appIconView(size: 56)
+                    appIconView(size: 64)
                         .opacity(0.85)
                 }
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .stroke(
                             isHovered ? Color.accentColor : Color.white.opacity(0.18),
                             lineWidth: isHovered ? 3 : 1
                         )
                 )
-                .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
+                .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
         }
     }
 
     private func spaceBadgeView(_ label: String) -> some View {
         Text(label)
-            .font(.caption2.weight(.semibold))
+            .font(.caption.weight(.semibold))
             .foregroundStyle(.white)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .background(
                 Capsule(style: .continuous)
@@ -117,17 +121,17 @@ struct WindowCardView: View {
             if windowItem.title != windowItem.appName {
                 Text(windowItem.appName)
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(.white.opacity(0.72))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .shadow(color: .black.opacity(0.8), radius: 2, y: 1)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
         .background(
             Capsule(style: .continuous)
-                .fill(Color.black.opacity(isHovered ? 0.55 : 0.32))
+                .fill(Color.black.opacity(isHovered ? 0.58 : 0.34))
         )
     }
 
