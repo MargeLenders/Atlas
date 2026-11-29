@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct WindowGridView: View {
@@ -7,9 +8,9 @@ struct WindowGridView: View {
     @State private var selectedSpaceId: Int?
 
     private let horizontalPadding: CGFloat = 48
-    private let verticalPadding: CGFloat = 24
+    private let verticalPadding: CGFloat = 20
     private let columnSpacing: CGFloat = 32
-    private let rowSpacing: CGFloat = 32
+    private let rowSpacing: CGFloat = 30
     private let labelAreaHeight: CGFloat = 60
 
     private var displayedWindows: [WindowItem] {
@@ -19,14 +20,8 @@ struct WindowGridView: View {
         return windowDiscoveryService.windows.filter { $0.spaceId == selectedSpaceId }
     }
 
-    private var windowCountBySpaceId: [Int: Int] {
-        var counts: [Int: Int] = [:]
-        for window in windowDiscoveryService.windows {
-            if let spaceId = window.spaceId {
-                counts[spaceId, default: 0] += 1
-            }
-        }
-        return counts
+    private var primaryScreenSize: CGSize {
+        NSScreen.main?.frame.size ?? CGSize(width: 1920, height: 1080)
     }
 
     var body: some View {
@@ -159,7 +154,7 @@ struct WindowGridView: View {
     }
 
     private var topBarView: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             HStack {
                 Text("Atlas")
                     .font(.title2.weight(.semibold))
@@ -179,15 +174,16 @@ struct WindowGridView: View {
             if !windowDiscoveryService.spaces.isEmpty {
                 SpacesStripView(
                     spaces: windowDiscoveryService.spaces,
-                    totalWindowCount: windowDiscoveryService.windows.count,
-                    windowCountBySpaceId: windowCountBySpaceId,
+                    windows: windowDiscoveryService.windows,
+                    thumbnailsByWindowId: windowDiscoveryService.thumbnailsByWindowId,
+                    screenSize: primaryScreenSize,
                     selectedSpaceId: $selectedSpaceId
                 )
             }
         }
         .padding(.horizontal, horizontalPadding)
         .padding(.top, 46)
-        .padding(.bottom, 12)
+        .padding(.bottom, 10)
     }
 }
 
