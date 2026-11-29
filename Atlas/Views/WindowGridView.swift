@@ -6,6 +6,9 @@ struct WindowGridView: View {
     let onSelectWindow: (WindowItem) -> Void
 
     @State private var selectedSpaceId: Int?
+    @State private var draggedWindow: WindowItem?
+    @State private var dragLocation: CGPoint = .zero
+    @State private var spaceFramesById: [Int: CGRect] = [:]
 
     private let horizontalPadding: CGFloat = 48
     private let verticalPadding: CGFloat = 20
@@ -24,6 +27,11 @@ struct WindowGridView: View {
         NSScreen.main?.frame.size ?? CGSize(width: 1920, height: 1080)
     }
 
+    private var targetedSpaceId: Int? {
+        guard draggedWindow != nil else { return nil }
+        return spaceId(at: dragLocation)
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
@@ -34,9 +42,7 @@ struct WindowGridView: View {
                         thumbnailsByWindowId: windowDiscoveryService.thumbnailsByWindowId,
                         screenSize: primaryScreenSize,
                         selectedSpaceId: $selectedSpaceId,
-                        onDropWindow: { windowId, targetSpace in
-                            windowDiscoveryService.moveWindow(windowId: windowId, toSpace: targetSpace)
-                        }
+                        targetedSpaceId: targetedSpaceId
                     )
                     .padding(.horizontal, horizontalPadding)
                     .padding(.top, 38)
@@ -80,6 +86,12 @@ struct WindowGridView: View {
                 }
             }
 
+            if let draggedWindow {
+                floatingDragPreview(for: draggedWindow)
+                    .position(dragLocation)
+                    .allowsHitTesting(false)
+            }
+
             if let statusMessage = windowDiscoveryService.statusBannerMessage {
                 Text(statusMessage)
                     .font(.callout.weight(.medium))
@@ -98,7 +110,48 @@ struct WindowGridView: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
+        .coordinateSpace(name: "atlasCanvas")
+        .onPreferenceChange(SpaceFramePreferenceKey.self) { frames in
+            spaceFramesById = frames
+        }
         .animation(.easeOut(duration: 0.2), value: windowDiscoveryService.statusBannerMessage)
+    }
+
+    private func floatingDragPreview(for windowItem: WindowItem) -> some View {
+        Group {
+            if let thumbnail = windowDiscoveryService.thumbnail(for: windowItem.id) {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: 200, maxHeight: 130)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Color.white.opacity(0.6), lineWidth: 2)
+                    )
+                    .shadow(color: .black.opacity(0.65), radius: 18, y: 10)
+            } else {
+                Text(windowItem.title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.black.opacity(0.8))
+                    )
+            }
+        }
+    }
+
+    private func spaceId(at point: CGPoint) -> Int? {
+        for (spaceId, rect) in spaceFramesById {
+            if rect.insetBy(dx: -8, dy: -8).contains(point) {
+                return spaceId
+            }
+        }
+        return nil
     }
 
     private func rowsStack(rows: [[WindowItem]], layout: GridLayoutMetrics) -> some View {
@@ -112,8 +165,20 @@ struct WindowGridView: View {
                             thumbnail: windowDiscoveryService.thumbnail(for: windowItem.id),
                             maxThumbnailWidth: layout.thumbnailWidth,
                             maxThumbnailHeight: layout.thumbnailHeight,
+                            isBeingDragged: draggedWindow?.id == windowItem.id,
                             onSelect: {
                                 onSelectWindow(windowItem)
+                            },
+                            onDragChanged: { location in
+                                draggedWindow = windowItem
+                                dragLocation = location
+                            },
+                            onDragEnded: { location in
+                                if let targetId = spaceId(at: location),
+                                   let targetSpace = windowDiscoveryService.spaces.first(where: { $0.id == targetId }) {
+                                    windowDiscoveryService.moveWindow(windowId: windowItem.id, toSpace: targetSpace)
+                                }
+                                draggedWindow = nil
                             }
                         )
                     }

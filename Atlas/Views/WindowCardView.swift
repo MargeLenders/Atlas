@@ -7,7 +7,10 @@ struct WindowCardView: View {
     let thumbnail: NSImage?
     let maxThumbnailWidth: CGFloat
     let maxThumbnailHeight: CGFloat
+    let isBeingDragged: Bool
     let onSelect: () -> Void
+    let onDragChanged: (CGPoint) -> Void
+    let onDragEnded: (CGPoint) -> Void
 
     @State private var isHovered = false
 
@@ -19,12 +22,21 @@ struct WindowCardView: View {
             titleLabelView
                 .frame(maxWidth: maxThumbnailWidth)
         }
+        .opacity(isBeingDragged ? 0.35 : 1.0)
         .contentShape(Rectangle())
         .onTapGesture {
             onSelect()
         }
-        .draggable(String(windowItem.id))
-        .scaleEffect(isHovered ? 1.03 : 1.0)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12, coordinateSpace: .named("atlasCanvas"))
+                .onChanged { value in
+                    onDragChanged(value.location)
+                }
+                .onEnded { value in
+                    onDragEnded(value.location)
+                }
+        )
+        .scaleEffect(isHovered && !isBeingDragged ? 1.03 : 1.0)
         .animation(.easeOut(duration: 0.14), value: isHovered)
         .onHover { hovering in
             isHovered = hovering

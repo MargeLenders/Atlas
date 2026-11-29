@@ -1,13 +1,21 @@
 import AppKit
 import SwiftUI
 
+struct SpaceFramePreferenceKey: PreferenceKey {
+    static let defaultValue: [Int: CGRect] = [:]
+
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
 struct SpacesStripView: View {
     let spaces: [SpaceInfo]
     let windows: [WindowItem]
     let thumbnailsByWindowId: [CGWindowID: NSImage]
     let screenSize: CGSize
     @Binding var selectedSpaceId: Int?
-    let onDropWindow: (CGWindowID, SpaceInfo) -> Bool
+    let targetedSpaceId: Int?
 
     private let previewWidth: CGFloat = 188
     private let previewHeight: CGFloat = 116
@@ -49,11 +57,9 @@ struct SpacesStripView: View {
                     previewWidth: previewWidth,
                     previewHeight: previewHeight,
                     isSelected: selectedSpaceId == space.id,
+                    isDropTargeted: targetedSpaceId == space.id,
                     onSelect: {
                         selectedSpaceId = (selectedSpaceId == space.id) ? nil : space.id
-                    },
-                    onDropWindow: { windowId in
-                        onDropWindow(windowId, space)
                     }
                 )
             }
@@ -119,11 +125,10 @@ private struct SpaceThumbnailCardView: View {
     let previewWidth: CGFloat
     let previewHeight: CGFloat
     let isSelected: Bool
+    let isDropTargeted: Bool
     let onSelect: () -> Void
-    let onDropWindow: (CGWindowID) -> Bool
 
     @State private var isHovered = false
-    @State private var isDropTargeted = false
 
     var body: some View {
         Button(action: onSelect) {
@@ -159,17 +164,16 @@ private struct SpaceThumbnailCardView: View {
             .animation(.easeOut(duration: 0.14), value: isDropTargeted)
         }
         .buttonStyle(.plain)
+        .background(
+            GeometryReader { geometry in
+                Color.clear.preference(
+                    key: SpaceFramePreferenceKey.self,
+                    value: [space.id: geometry.frame(in: .named("atlasCanvas"))]
+                )
+            }
+        )
         .onHover { hovering in
             isHovered = hovering
-        }
-        .dropDestination(for: String.self) { droppedItems, _ in
-            guard let rawWindowId = droppedItems.first,
-                  let windowId = UInt32(rawWindowId) else {
-                return false
-            }
-            return onDropWindow(CGWindowID(windowId))
-        } isTargeted: { targeted in
-            isDropTargeted = targeted
         }
     }
 

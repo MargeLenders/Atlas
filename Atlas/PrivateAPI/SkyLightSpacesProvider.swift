@@ -175,6 +175,7 @@ final class SkyLightSpacesProvider: SpacesProviding, @unchecked Sendable {
         if let moveWindowsToManagedSpaceFn {
             moveWindowsToManagedSpaceFn(connectionId, windowArray, targetSpaceId)
             if spaceIds(for: windowId).contains(targetSpaceId) {
+                print("[Atlas] Ventana \(windowId) movida al Space \(targetSpaceId) vía SLSMoveWindowsToManagedSpace.")
                 logger.info("Ventana \(windowId, privacy: .public) movida al Space \(targetSpaceId, privacy: .public) vía SLSMoveWindowsToManagedSpace.")
                 return true
             }
@@ -191,11 +192,13 @@ final class SkyLightSpacesProvider: SpacesProviding, @unchecked Sendable {
             }
 
             if spaceIds(for: windowId).contains(targetSpaceId) {
+                print("[Atlas] Ventana \(windowId) movida al Space \(targetSpaceId) vía SLSAdd/RemoveWindowsToSpaces.")
                 logger.info("Ventana \(windowId, privacy: .public) movida al Space \(targetSpaceId, privacy: .public) vía SLSAdd/RemoveWindowsToSpaces.")
                 return true
             }
         }
 
+        print("[Atlas] macOS bloqueó mover la ventana \(windowId) al Space \(targetSpaceId) (spaces actuales: \(spaceIds(for: windowId))).")
         logger.warning("macOS bloqueó mover la ventana \(windowId, privacy: .public) al Space \(targetSpaceId, privacy: .public).")
         return false
     }
