@@ -23,6 +23,7 @@ struct WindowCardView: View {
         .onTapGesture {
             onSelect()
         }
+        .draggable(String(windowItem.id))
         .scaleEffect(isHovered ? 1.03 : 1.0)
         .animation(.easeOut(duration: 0.14), value: isHovered)
         .onHover { hovering in

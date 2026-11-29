@@ -25,56 +25,80 @@ struct WindowGridView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if !windowDiscoveryService.spaces.isEmpty {
-                SpacesStripView(
-                    spaces: windowDiscoveryService.spaces,
-                    windows: windowDiscoveryService.windows,
-                    thumbnailsByWindowId: windowDiscoveryService.thumbnailsByWindowId,
-                    screenSize: primaryScreenSize,
-                    selectedSpaceId: $selectedSpaceId
-                )
-                .padding(.horizontal, horizontalPadding)
-                .padding(.top, 38)
-                .padding(.bottom, 10)
-            }
-
-            if windowDiscoveryService.isLoading && windowDiscoveryService.windows.isEmpty {
-                Spacer()
-                ProgressView("Cargando ventanas…")
-                    .tint(.white)
-                    .foregroundStyle(.white.opacity(0.8))
-                Spacer()
-            } else if displayedWindows.isEmpty {
-                Spacer()
-                Text(selectedSpaceId == nil ? "No se encontraron ventanas abiertas" : "No hay ventanas en este Space")
-                    .font(.title3)
-                    .foregroundStyle(.white.opacity(0.7))
-                Spacer()
-            } else {
-                GeometryReader { geometry in
-                    let layout = computeLayout(for: displayedWindows.count, in: geometry.size)
-                    let rows = chunkedWindows(displayedWindows, columns: layout.columns)
-
-                    if layout.needsScrolling {
-                        ScrollView {
-                            rowsStack(rows: rows, layout: layout)
-                                .padding(.horizontal, horizontalPadding)
-                                .padding(.vertical, verticalPadding)
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                if !windowDiscoveryService.spaces.isEmpty {
+                    SpacesStripView(
+                        spaces: windowDiscoveryService.spaces,
+                        windows: windowDiscoveryService.windows,
+                        thumbnailsByWindowId: windowDiscoveryService.thumbnailsByWindowId,
+                        screenSize: primaryScreenSize,
+                        selectedSpaceId: $selectedSpaceId,
+                        onDropWindow: { windowId, targetSpace in
+                            windowDiscoveryService.moveWindow(windowId: windowId, toSpace: targetSpace)
                         }
-                    } else {
-                        VStack {
-                            Spacer(minLength: 0)
-                            rowsStack(rows: rows, layout: layout)
-                            Spacer(minLength: 0)
+                    )
+                    .padding(.horizontal, horizontalPadding)
+                    .padding(.top, 38)
+                    .padding(.bottom, 10)
+                }
+
+                if windowDiscoveryService.isLoading && windowDiscoveryService.windows.isEmpty {
+                    Spacer()
+                    ProgressView("Cargando ventanas…")
+                        .tint(.white)
+                        .foregroundStyle(.white.opacity(0.8))
+                    Spacer()
+                } else if displayedWindows.isEmpty {
+                    Spacer()
+                    Text(selectedSpaceId == nil ? "No se encontraron ventanas abiertas" : "No hay ventanas en este Space")
+                        .font(.title3)
+                        .foregroundStyle(.white.opacity(0.7))
+                    Spacer()
+                } else {
+                    GeometryReader { geometry in
+                        let layout = computeLayout(for: displayedWindows.count, in: geometry.size)
+                        let rows = chunkedWindows(displayedWindows, columns: layout.columns)
+
+                        if layout.needsScrolling {
+                            ScrollView {
+                                rowsStack(rows: rows, layout: layout)
+                                    .padding(.horizontal, horizontalPadding)
+                                    .padding(.vertical, verticalPadding)
+                            }
+                        } else {
+                            VStack {
+                                Spacer(minLength: 0)
+                                rowsStack(rows: rows, layout: layout)
+                                Spacer(minLength: 0)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .padding(.horizontal, horizontalPadding)
+                            .padding(.vertical, verticalPadding)
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(.horizontal, horizontalPadding)
-                        .padding(.vertical, verticalPadding)
                     }
                 }
             }
+
+            if let statusMessage = windowDiscoveryService.statusBannerMessage {
+                Text(statusMessage)
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(Color.black.opacity(0.78))
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                    )
+                    .padding(.bottom, 28)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
         }
+        .animation(.easeOut(duration: 0.2), value: windowDiscoveryService.statusBannerMessage)
     }
 
     private func rowsStack(rows: [[WindowItem]], layout: GridLayoutMetrics) -> some View {

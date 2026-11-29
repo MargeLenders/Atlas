@@ -13,9 +13,11 @@ final class WindowDiscoveryService {
     private(set) var spaces: [SpaceInfo] = []
     private(set) var thumbnailsByWindowId: [CGWindowID: NSImage] = [:]
     private(set) var isLoading = false
+    private(set) var statusBannerMessage: String?
 
     private var appIconsByProcessId: [pid_t: NSImage] = [:]
     private var thumbnailLoadTask: Task<Void, Never>?
+    private var bannerDismissTask: Task<Void, Never>?
 
     init(spacesProvider: any SpacesProviding = SkyLightSpacesProvider()) {
         self.spacesProvider = spacesProvider
@@ -27,6 +29,38 @@ final class WindowDiscoveryService {
 
     func thumbnail(for windowId: CGWindowID) -> NSImage? {
         thumbnailsByWindowId[windowId]
+    }
+
+    @discardableResult
+    func moveWindow(windowId: CGWindowID, toSpace targetSpace: SpaceInfo) -> Bool {
+        guard let index = windows.firstIndex(where: { $0.id == windowId }) else {
+            return false
+        }
+
+        let currentItem = windows[index]
+        if currentItem.spaceId == targetSpace.id {
+            return true
+        }
+
+        let didMove = spacesProvider.moveWindow(windowId: windowId, toSpaceId: targetSpace.id)
+        if didMove {
+            windows[index] = WindowItem(
+                id: currentItem.id,
+                appName: currentItem.appName,
+                bundleIdentifier: currentItem.bundleIdentifier,
+                processId: currentItem.processId,
+                title: currentItem.title,
+                frame: currentItem.frame,
+                isOnScreen: targetSpace.isCurrent,
+                spaceId: targetSpace.id,
+                spaceLabel: targetSpace.name
+            )
+            showBanner("Movida a \(targetSpace.name)")
+            return true
+        } else {
+            showBanner("macOS no permitió mover esta ventana a \(targetSpace.name)")
+            return false
+        }
     }
 
     func loadWindows() async {
@@ -126,6 +160,16 @@ final class WindowDiscoveryService {
         } catch {
             logger.error("Error al listar ventanas con ScreenCaptureKit: \(error.localizedDescription, privacy: .public)")
             print("[Atlas] Error al listar ventanas: \(error.localizedDescription)")
+        }
+    }
+
+    private func showBanner(_ message: String) {
+        bannerDismissTask?.cancel()
+        statusBannerMessage = message
+        bannerDismissTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            self?.statusBannerMessage = nil
         }
     }
 

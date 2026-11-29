@@ -3,13 +3,15 @@ import Darwin
 import Foundation
 import OSLog
 
-/// Implementación aislada que consulta Spaces mediante símbolos privados de SkyLight.
+/// Implementación aislada que consulta y mueve ventanas entre Spaces mediante símbolos privados de SkyLight.
 /// Si Apple cambia o elimina algún símbolo en una actualización de macOS, falla en silencio
-/// registrando el problema en el log para que Atlas siga funcionando sin indicador de Space.
+/// registrando el problema en el log para que Atlas siga funcionando sin crashear.
 final class SkyLightSpacesProvider: SpacesProviding, @unchecked Sendable {
     private typealias MainConnectionIdFunction = @convention(c) () -> Int32
     private typealias CopyManagedDisplaySpacesFunction = @convention(c) (Int32) -> Unmanaged<CFArray>?
     private typealias CopySpacesForWindowsFunction = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+    private typealias MoveWindowsToManagedSpaceFunction = @convention(c) (Int32, CFArray, Int) -> Void
+    private typealias ModifyWindowsSpacesFunction = @convention(c) (Int32, CFArray, CFArray) -> Void
 
     private let logger = Logger(subsystem: "com.miguel.Atlas", category: "PrivateAPI.Spaces")
     private let allSpacesMask: Int32 = 0x7
@@ -18,6 +20,9 @@ final class SkyLightSpacesProvider: SpacesProviding, @unchecked Sendable {
     private let mainConnectionIdFn: MainConnectionIdFunction?
     private let copyManagedDisplaySpacesFn: CopyManagedDisplaySpacesFunction?
     private let copySpacesForWindowsFn: CopySpacesForWindowsFunction?
+    private let moveWindowsToManagedSpaceFn: MoveWindowsToManagedSpaceFunction?
+    private let addWindowsToSpacesFn: ModifyWindowsSpacesFunction?
+    private let removeWindowsFromSpacesFn: ModifyWindowsSpacesFunction?
 
     init() {
         let frameworkPath = "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight"
@@ -29,6 +34,9 @@ final class SkyLightSpacesProvider: SpacesProviding, @unchecked Sendable {
             self.mainConnectionIdFn = nil
             self.copyManagedDisplaySpacesFn = nil
             self.copySpacesForWindowsFn = nil
+            self.moveWindowsToManagedSpaceFn = nil
+            self.addWindowsToSpacesFn = nil
+            self.removeWindowsFromSpacesFn = nil
             return
         }
 
@@ -51,6 +59,27 @@ final class SkyLightSpacesProvider: SpacesProviding, @unchecked Sendable {
             fallback: "CGSCopySpacesForWindows",
             from: handle,
             as: CopySpacesForWindowsFunction.self,
+            logger: logger
+        )
+        self.moveWindowsToManagedSpaceFn = Self.loadSymbol(
+            named: "SLSMoveWindowsToManagedSpace",
+            fallback: "CGSMoveWindowsToManagedSpace",
+            from: handle,
+            as: MoveWindowsToManagedSpaceFunction.self,
+            logger: logger
+        )
+        self.addWindowsToSpacesFn = Self.loadSymbol(
+            named: "SLSAddWindowsToSpaces",
+            fallback: "CGSAddWindowsToSpaces",
+            from: handle,
+            as: ModifyWindowsSpacesFunction.self,
+            logger: logger
+        )
+        self.removeWindowsFromSpacesFn = Self.loadSymbol(
+            named: "SLSRemoveWindowsFromSpaces",
+            fallback: "CGSRemoveWindowsFromSpaces",
+            from: handle,
+            as: ModifyWindowsSpacesFunction.self,
             logger: logger
         )
     }
@@ -128,6 +157,47 @@ final class SkyLightSpacesProvider: SpacesProviding, @unchecked Sendable {
         }
 
         return rawSpaces.map(\.intValue)
+    }
+
+    func moveWindow(windowId: CGWindowID, toSpaceId targetSpaceId: Int) -> Bool {
+        guard let mainConnectionIdFn else {
+            return false
+        }
+
+        let connectionId = mainConnectionIdFn()
+        let previousSpaces = spaceIds(for: windowId)
+        if previousSpaces == [targetSpaceId] {
+            return true
+        }
+
+        let windowArray = [NSNumber(value: windowId)] as CFArray
+
+        if let moveWindowsToManagedSpaceFn {
+            moveWindowsToManagedSpaceFn(connectionId, windowArray, targetSpaceId)
+            if spaceIds(for: windowId).contains(targetSpaceId) {
+                logger.info("Ventana \(windowId, privacy: .public) movida al Space \(targetSpaceId, privacy: .public) vía SLSMoveWindowsToManagedSpace.")
+                return true
+            }
+        }
+
+        if let addWindowsToSpacesFn, let removeWindowsFromSpacesFn {
+            let targetArray = [NSNumber(value: targetSpaceId)] as CFArray
+            addWindowsToSpacesFn(connectionId, windowArray, targetArray)
+
+            let oldSpaces = previousSpaces.filter { $0 != targetSpaceId }
+            if !oldSpaces.isEmpty {
+                let oldArray = oldSpaces.map { NSNumber(value: $0) } as CFArray
+                removeWindowsFromSpacesFn(connectionId, windowArray, oldArray)
+            }
+
+            if spaceIds(for: windowId).contains(targetSpaceId) {
+                logger.info("Ventana \(windowId, privacy: .public) movida al Space \(targetSpaceId, privacy: .public) vía SLSAdd/RemoveWindowsToSpaces.")
+                return true
+            }
+        }
+
+        logger.warning("macOS bloqueó mover la ventana \(windowId, privacy: .public) al Space \(targetSpaceId, privacy: .public).")
+        return false
     }
 
     private static func loadSymbol<T>(

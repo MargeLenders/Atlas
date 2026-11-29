@@ -7,6 +7,7 @@ struct SpacesStripView: View {
     let thumbnailsByWindowId: [CGWindowID: NSImage]
     let screenSize: CGSize
     @Binding var selectedSpaceId: Int?
+    let onDropWindow: (CGWindowID, SpaceInfo) -> Bool
 
     private let previewWidth: CGFloat = 188
     private let previewHeight: CGFloat = 116
@@ -50,6 +51,9 @@ struct SpacesStripView: View {
                     isSelected: selectedSpaceId == space.id,
                     onSelect: {
                         selectedSpaceId = (selectedSpaceId == space.id) ? nil : space.id
+                    },
+                    onDropWindow: { windowId in
+                        onDropWindow(windowId, space)
                     }
                 )
             }
@@ -116,8 +120,10 @@ private struct SpaceThumbnailCardView: View {
     let previewHeight: CGFloat
     let isSelected: Bool
     let onSelect: () -> Void
+    let onDropWindow: (CGWindowID) -> Bool
 
     @State private var isHovered = false
+    @State private var isDropTargeted = false
 
     var body: some View {
         Button(action: onSelect) {
@@ -130,9 +136,9 @@ private struct SpaceThumbnailCardView: View {
                             .stroke(borderColor, lineWidth: borderLineWidth)
                     )
                     .shadow(
-                        color: .black.opacity(isHovered ? 0.55 : 0.38),
-                        radius: isHovered ? 12 : 7,
-                        y: isHovered ? 6 : 3
+                        color: (isDropTargeted ? Color.green : Color.black).opacity(isDropTargeted ? 0.65 : (isHovered ? 0.55 : 0.38)),
+                        radius: isDropTargeted ? 14 : (isHovered ? 12 : 7),
+                        y: isHovered || isDropTargeted ? 6 : 3
                     )
 
                 HStack(spacing: 5) {
@@ -143,21 +149,34 @@ private struct SpaceThumbnailCardView: View {
                     }
 
                     Text(space.name)
-                        .font(.caption.weight(isSelected || space.isCurrent ? .semibold : .medium))
-                        .foregroundStyle(.white.opacity(isSelected || space.isCurrent ? 1.0 : 0.78))
+                        .font(.caption.weight(isSelected || space.isCurrent || isDropTargeted ? .semibold : .medium))
+                        .foregroundStyle(.white.opacity(isSelected || space.isCurrent || isDropTargeted ? 1.0 : 0.78))
                         .lineLimit(1)
                 }
             }
-            .scaleEffect(isHovered ? 1.04 : 1.0)
+            .scaleEffect(isDropTargeted ? 1.08 : (isHovered ? 1.04 : 1.0))
             .animation(.easeOut(duration: 0.14), value: isHovered)
+            .animation(.easeOut(duration: 0.14), value: isDropTargeted)
         }
         .buttonStyle(.plain)
         .onHover { hovering in
             isHovered = hovering
         }
+        .dropDestination(for: String.self) { droppedItems, _ in
+            guard let rawWindowId = droppedItems.first,
+                  let windowId = UInt32(rawWindowId) else {
+                return false
+            }
+            return onDropWindow(CGWindowID(windowId))
+        } isTargeted: { targeted in
+            isDropTargeted = targeted
+        }
     }
 
     private var borderColor: Color {
+        if isDropTargeted {
+            return Color.green
+        }
         if isSelected {
             return Color.accentColor
         }
@@ -171,6 +190,9 @@ private struct SpaceThumbnailCardView: View {
     }
 
     private var borderLineWidth: CGFloat {
+        if isDropTargeted {
+            return 3
+        }
         if isSelected {
             return 2.5
         }
