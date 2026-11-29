@@ -26,7 +26,18 @@ struct WindowGridView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            topBarView
+            if !windowDiscoveryService.spaces.isEmpty {
+                SpacesStripView(
+                    spaces: windowDiscoveryService.spaces,
+                    windows: windowDiscoveryService.windows,
+                    thumbnailsByWindowId: windowDiscoveryService.thumbnailsByWindowId,
+                    screenSize: primaryScreenSize,
+                    selectedSpaceId: $selectedSpaceId
+                )
+                .padding(.horizontal, horizontalPadding)
+                .padding(.top, 38)
+                .padding(.bottom, 10)
+            }
 
             if windowDiscoveryService.isLoading && windowDiscoveryService.windows.isEmpty {
                 Spacer()
@@ -151,39 +162,6 @@ struct WindowGridView: View {
             thumbnailHeight: bestHeight,
             needsScrolling: false
         )
-    }
-
-    private var topBarView: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Text("Atlas")
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(.white)
-
-                Text("· \(displayedWindows.count) ventanas")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.65))
-
-                Spacer()
-
-                Text("Esc para salir")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.55))
-            }
-
-            if !windowDiscoveryService.spaces.isEmpty {
-                SpacesStripView(
-                    spaces: windowDiscoveryService.spaces,
-                    windows: windowDiscoveryService.windows,
-                    thumbnailsByWindowId: windowDiscoveryService.thumbnailsByWindowId,
-                    screenSize: primaryScreenSize,
-                    selectedSpaceId: $selectedSpaceId
-                )
-            }
-        }
-        .padding(.horizontal, horizontalPadding)
-        .padding(.top, 46)
-        .padding(.bottom, 10)
     }
 }
 

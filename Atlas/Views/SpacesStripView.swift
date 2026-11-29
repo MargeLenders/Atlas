@@ -8,46 +8,54 @@ struct SpacesStripView: View {
     let screenSize: CGSize
     @Binding var selectedSpaceId: Int?
 
-    private let previewWidth: CGFloat = 152
-    private let previewHeight: CGFloat = 95
+    private let previewWidth: CGFloat = 188
+    private let previewHeight: CGFloat = 116
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 16) {
-                allSpacesCard
-
-                if !spaces.isEmpty {
-                    Divider()
-                        .frame(height: previewHeight - 16)
-                        .overlay(Color.white.opacity(0.2))
-                }
-
-                ForEach(spaces) { space in
-                    SpaceThumbnailCardView(
-                        space: space,
-                        spaceWindows: windows.filter { $0.spaceId == space.id },
-                        thumbnailsByWindowId: thumbnailsByWindowId,
-                        screenSize: screenSize,
-                        previewWidth: previewWidth,
-                        previewHeight: previewHeight,
-                        isSelected: selectedSpaceId == space.id,
-                        onSelect: {
-                            selectedSpaceId = (selectedSpaceId == space.id) ? nil : space.id
-                        }
-                    )
-                }
+        ViewThatFits(in: .horizontal) {
+            stripContent
+            ScrollView(.horizontal, showsIndicators: false) {
+                stripContent
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
         }
         .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(Color.black.opacity(0.42))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(Color.white.opacity(0.14), lineWidth: 1)
         )
+        .frame(maxWidth: .infinity, alignment: .center)
+    }
+
+    private var stripContent: some View {
+        HStack(spacing: 18) {
+            allSpacesCard
+
+            if !spaces.isEmpty {
+                Divider()
+                    .frame(height: previewHeight - 18)
+                    .overlay(Color.white.opacity(0.2))
+            }
+
+            ForEach(spaces) { space in
+                SpaceThumbnailCardView(
+                    space: space,
+                    spaceWindows: windows.filter { $0.spaceId == space.id },
+                    thumbnailsByWindowId: thumbnailsByWindowId,
+                    screenSize: screenSize,
+                    previewWidth: previewWidth,
+                    previewHeight: previewHeight,
+                    isSelected: selectedSpaceId == space.id,
+                    onSelect: {
+                        selectedSpaceId = (selectedSpaceId == space.id) ? nil : space.id
+                    }
+                )
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 14)
     }
 
     private var allSpacesCard: some View {
@@ -56,9 +64,9 @@ struct SpacesStripView: View {
         return Button {
             selectedSpaceId = nil
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 7) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .fill(
                             LinearGradient(
                                 colors: [
@@ -70,19 +78,19 @@ struct SpacesStripView: View {
                             )
                         )
 
-                    VStack(spacing: 6) {
+                    VStack(spacing: 7) {
                         Image(systemName: "square.grid.2x2")
-                            .font(.system(size: 22, weight: .medium))
+                            .font(.system(size: 26, weight: .medium))
                             .foregroundStyle(.white)
 
                         Text("\(windows.count) ventanas")
-                            .font(.caption2.weight(.semibold))
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(.white.opacity(0.85))
                     }
                 }
-                .frame(width: 102, height: previewHeight)
+                .frame(width: 118, height: previewHeight)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .stroke(
                             isSelected ? Color.accentColor : Color.white.opacity(0.2),
                             lineWidth: isSelected ? 2.5 : 1
@@ -113,18 +121,18 @@ private struct SpaceThumbnailCardView: View {
 
     var body: some View {
         Button(action: onSelect) {
-            VStack(spacing: 6) {
+            VStack(spacing: 7) {
                 miniDesktopView
                     .frame(width: previewWidth, height: previewHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .stroke(borderColor, lineWidth: borderLineWidth)
                     )
                     .shadow(
                         color: .black.opacity(isHovered ? 0.55 : 0.38),
-                        radius: isHovered ? 10 : 6,
-                        y: isHovered ? 5 : 3
+                        radius: isHovered ? 12 : 7,
+                        y: isHovered ? 6 : 3
                     )
 
                 HStack(spacing: 5) {
@@ -183,12 +191,10 @@ private struct SpaceThumbnailCardView: View {
                 endPoint: .bottomTrailing
             )
 
-            // Barra de menú sutil en la parte superior del mini-escritorio
             Rectangle()
                 .fill(Color.black.opacity(0.35))
-                .frame(height: 5)
+                .frame(height: 6)
 
-            // Miniaturas reales de las ventanas de este Space en su posición proporcional
             ForEach(spaceWindows) { windowItem in
                 miniWindowView(for: windowItem)
             }
@@ -207,21 +213,20 @@ private struct SpaceThumbnailCardView: View {
                 }
             }
 
-            // Contador discreto en esquina superior derecha
             if !spaceWindows.isEmpty {
                 VStack {
                     HStack {
                         Spacer()
                         Text("\(spaceWindows.count)")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 5)
+                            .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(
                                 Capsule(style: .continuous)
                                     .fill(Color.black.opacity(0.68))
                             )
-                            .padding(4)
+                            .padding(5)
                     }
                     Spacer()
                 }
@@ -235,13 +240,13 @@ private struct SpaceThumbnailCardView: View {
         let scaleX = previewWidth / safeScreenWidth
         let scaleY = previewHeight / safeScreenHeight
 
-        let miniWidth = min(max(windowItem.frame.width * scaleX, 16), previewWidth - 4)
-        let miniHeight = min(max(windowItem.frame.height * scaleY, 12), previewHeight - 8)
+        let miniWidth = min(max(windowItem.frame.width * scaleX, 18), previewWidth - 4)
+        let miniHeight = min(max(windowItem.frame.height * scaleY, 14), previewHeight - 9)
 
         let rawX = windowItem.frame.minX * scaleX
         let rawY = windowItem.frame.minY * scaleY
         let clampedX = min(max(rawX, 2), max(previewWidth - miniWidth - 2, 2))
-        let clampedY = min(max(rawY, 6), max(previewHeight - miniHeight - 2, 6))
+        let clampedY = min(max(rawY, 7), max(previewHeight - miniHeight - 2, 7))
 
         return Group {
             if let thumbnail = thumbnailsByWindowId[windowItem.id] {
@@ -250,14 +255,14 @@ private struct SpaceThumbnailCardView: View {
                     .interpolation(.medium)
                     .aspectRatio(contentMode: .fill)
             } else {
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
                     .fill(Color.white.opacity(0.28))
             }
         }
         .frame(width: miniWidth, height: miniHeight)
-        .clipShape(RoundedRectangle(cornerRadius: 2.5, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
                 .stroke(Color.white.opacity(0.35), lineWidth: 0.5)
         )
         .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
