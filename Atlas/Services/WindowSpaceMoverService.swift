@@ -53,26 +53,36 @@ final class WindowSpaceMoverService {
             return false
         }
 
+        let eventSource = CGEventSource(stateID: .hidSystemState)
         let originalCursorLocation = CGEvent(source: nil)?.location
 
         // 1. Enfocar la ventana (y cambiar a su Space origen si hacía falta)
         print("[Atlas][Mover] Paso 1: enfocando \(windowItem.appName)...")
         windowFocusService.focus(windowItem: windowItem)
-        let focusDelayMs: UInt64 = sourceSpace.isCurrent ? 180 : 520
+        let focusDelayMs: UInt64 = sourceSpace.isCurrent ? 220 : 600
         try? await Task.sleep(for: .milliseconds(focusDelayMs))
 
-        // 2. Calcular punto seguro en la barra de título (evitando los botones rojo/amarillo/verde)
+        // 2. Calcular punto seguro en la barra de título (justo a la derecha de los semáforos)
         let grabPoint = titleBarGrabPoint(for: windowItem)
-        let dragPoint = CGPoint(x: grabPoint.x + 2, y: grabPoint.y)
+        let midDragPoint = CGPoint(x: grabPoint.x + 6, y: grabPoint.y + 2)
+        let activeDragPoint = CGPoint(x: grabPoint.x + 14, y: grabPoint.y + 4)
         print("[Atlas][Mover] Paso 2: agarrando barra de título en (\(Int(grabPoint.x)), \(Int(grabPoint.y))) (frame: \(windowItem.frame))")
 
-        // 3. Sujetar la barra de título
-        postMouseEvent(type: .mouseMoved, at: grabPoint)
-        try? await Task.sleep(for: .milliseconds(40))
-        postMouseEvent(type: .leftMouseDown, at: grabPoint)
+        // 3. Sujetar la barra de título y superar el umbral de arrastre del WindowServer
+        CGWarpMouseCursorPosition(grabPoint)
+        postMouseEvent(type: .mouseMoved, at: grabPoint, source: eventSource)
+        try? await Task.sleep(for: .milliseconds(45))
+
+        postMouseEvent(type: .leftMouseDown, at: grabPoint, source: eventSource)
+        try? await Task.sleep(for: .milliseconds(80))
+
+        CGWarpMouseCursorPosition(midDragPoint)
+        postMouseEvent(type: .leftMouseDragged, at: midDragPoint, source: eventSource)
+        try? await Task.sleep(for: .milliseconds(45))
+
+        CGWarpMouseCursorPosition(activeDragPoint)
+        postMouseEvent(type: .leftMouseDragged, at: activeDragPoint, source: eventSource)
         try? await Task.sleep(for: .milliseconds(90))
-        postMouseEvent(type: .leftMouseDragged, at: dragPoint)
-        try? await Task.sleep(for: .milliseconds(70))
 
         // 4. Cambiar de Space con Control + Flecha Izquierda/Derecha (123 / 124)
         let arrowKeyCode: CGKeyCode = stepDelta > 0 ? 124 : 123
@@ -80,17 +90,22 @@ final class WindowSpaceMoverService {
 
         for step in 1...stepsCount {
             print("[Atlas][Mover] Paso 3.\(step)/\(stepsCount): enviando Control + \(stepDelta > 0 ? "→" : "←") (keyCode \(arrowKeyCode))")
-            postControlArrowKey(keyCode: arrowKeyCode)
-            try? await Task.sleep(for: .milliseconds(480))
+            postControlArrowKey(keyCode: arrowKeyCode, source: eventSource)
+            try? await Task.sleep(for: .milliseconds(550))
         }
 
-        // 5. Soltar la ventana en el Space destino y restaurar el cursor
+        // 5. Devolver la ventana a su posición exacta, soltar ratón y restaurar el cursor
         print("[Atlas][Mover] Paso 4: soltando ratón y restaurando cursor.")
-        postMouseEvent(type: .leftMouseUp, at: dragPoint)
-        try? await Task.sleep(for: .milliseconds(120))
+        CGWarpMouseCursorPosition(grabPoint)
+        postMouseEvent(type: .leftMouseDragged, at: grabPoint, source: eventSource)
+        try? await Task.sleep(for: .milliseconds(40))
+
+        postMouseEvent(type: .leftMouseUp, at: grabPoint, source: eventSource)
+        try? await Task.sleep(for: .milliseconds(150))
 
         if let originalCursorLocation {
-            postMouseEvent(type: .mouseMoved, at: originalCursorLocation)
+            CGWarpMouseCursorPosition(originalCursorLocation)
+            postMouseEvent(type: .mouseMoved, at: originalCursorLocation, source: eventSource)
         }
 
         logger.info("Secuencia de arrastre completada: \(windowItem.appName, privacy: .public) -> \(targetSpace.name, privacy: .public)")
@@ -99,33 +114,45 @@ final class WindowSpaceMoverService {
 
     private func titleBarGrabPoint(for windowItem: WindowItem) -> CGPoint {
         let frame = windowItem.frame
-        let safeX = min(frame.minX + 95, frame.midX)
-        let safeY = frame.minY + 12
+        let safeX = min(frame.minX + 82, frame.midX)
+        let safeY = frame.minY + 10
         return CGPoint(x: safeX, y: safeY)
     }
 
-    private func postMouseEvent(type: CGEventType, at point: CGPoint) {
-        let button: CGMouseButton = .left
+    private func postMouseEvent(type: CGEventType, at point: CGPoint, source: CGEventSource?) {
         guard let event = CGEvent(
-            mouseEventSource: nil,
+            mouseEventSource: source,
             mouseType: type,
             mouseCursorPosition: point,
-            mouseButton: button
+            mouseButton: .left
         ) else {
             return
         }
         event.post(tap: .cghidEventTap)
     }
 
-    private func postControlArrowKey(keyCode: CGKeyCode) {
-        guard let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true),
-              let keyUp = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: false) else {
-            return
-        }
-        keyDown.flags = [.maskControl]
-        keyUp.flags = [.maskControl]
-        keyDown.post(tap: .cghidEventTap)
-        usleep(35_000)
-        keyUp.post(tap: .cghidEventTap)
+    private func postControlArrowKey(keyCode: CGKeyCode, source: CGEventSource?) {
+        let controlKeyCode: CGKeyCode = 59
+        let arrowFlags: CGEventFlags = [.maskControl, .maskNumericPad, .maskSecondaryFn]
+
+        let controlDown = CGEvent(keyboardEventSource: source, virtualKey: controlKeyCode, keyDown: true)
+        controlDown?.flags = [.maskControl]
+
+        let arrowDown = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true)
+        arrowDown?.flags = arrowFlags
+
+        let arrowUp = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false)
+        arrowUp?.flags = arrowFlags
+
+        let controlUp = CGEvent(keyboardEventSource: source, virtualKey: controlKeyCode, keyDown: false)
+        controlUp?.flags = []
+
+        controlDown?.post(tap: .cghidEventTap)
+        usleep(25_000)
+        arrowDown?.post(tap: .cghidEventTap)
+        usleep(40_000)
+        arrowUp?.post(tap: .cghidEventTap)
+        usleep(25_000)
+        controlUp?.post(tap: .cghidEventTap)
     }
 }
