@@ -60,33 +60,21 @@ final class OverlayWindowController {
     }
 
     func moveWindow(_ windowItem: WindowItem, toSpace targetSpace: SpaceInfo) {
-        print("[Atlas][Mover] Inicio moveWindow: \(windowItem.appName) (id: \(windowItem.id)) -> \(targetSpace.name) (id: \(targetSpace.id))")
-        guard !isMovingWindow else {
-            print("[Atlas][Mover] Abortado: ya hay un movimiento en curso.")
-            return
-        }
-        guard windowItem.spaceId != targetSpace.id else {
-            print("[Atlas][Mover] Abortado: ya está en \(targetSpace.name).")
-            return
-        }
+        guard !isMovingWindow else { return }
+        guard windowItem.spaceId != targetSpace.id else { return }
 
         // 1. Intento silencioso primero (por si el sistema permite SkyLight directo)
         if windowDiscoveryService.moveWindow(windowId: windowItem.id, toSpace: targetSpace) {
-            print("[Atlas][Mover] Movida silenciosamente vía SkyLight.")
             return
         }
 
-        // 2. Plan B compatible con SIP: sujetar barra de título + Control + Flechas
+        // 2. Plan B compatible con SIP: sujetar barra de título + atajo directo o Control + Flechas
         guard let sourceSpaceId = windowItem.spaceId,
               let sourceSpace = windowDiscoveryService.spaces.first(where: { $0.id == sourceSpaceId }) else {
-            print("[Atlas][Mover] Abortado: no se encontró sourceSpace para \(String(describing: windowItem.spaceId)).")
             return
         }
 
-        let hasAccessibility = windowSpaceMoverService.ensureAccessibilityPermission()
-        print("[Atlas][Mover] AXIsProcessTrusted = \(hasAccessibility)")
-        if !hasAccessibility {
-            print("[Atlas][Mover] Falta permiso en 'Control de dispositivos y acceso a los datos'.")
+        guard windowSpaceMoverService.ensureAccessibilityPermission() else {
             for window in overlayWindows {
                 window.level = .normal
             }
@@ -111,11 +99,9 @@ final class OverlayWindowController {
             self.showOverlay()
             await self.windowDiscoveryService.loadWindows()
 
-            let updatedSpace = self.windowDiscoveryService.windows.first(where: { $0.id == windowItem.id })?.spaceLabel ?? "desconocido"
-            print("[Atlas][Mover] Resultado final: moved=\(moved), Space actual de ventana=\(updatedSpace)")
-
             if moved {
-                self.windowDiscoveryService.showStatusBanner("Ventana ahora en \(updatedSpace)")
+                let updatedSpace = self.windowDiscoveryService.windows.first(where: { $0.id == windowItem.id })?.spaceLabel ?? targetSpace.name
+                self.windowDiscoveryService.showStatusBanner("Movida a \(updatedSpace)")
             }
         }
     }

@@ -44,12 +44,10 @@ final class WindowSpaceMoverService {
         }
 
         let stepDelta = targetIndex - sourceIndex
-        print("[Atlas][Mover] sourceIndex=\(sourceIndex) (\(sourceSpace.name)), targetIndex=\(targetIndex) (\(targetSpace.name)), delta=\(stepDelta)")
         guard stepDelta != 0 else { return true }
 
         guard ensureAccessibilityPermission() else {
-            print("[Atlas][Mover] Sin permiso AX dentro de moveWindow.")
-            logger.warning("Falta permiso de Accesibilidad para mover ventanas entre Spaces.")
+            logger.warning("Falta permiso de Control de dispositivos / Accesibilidad para mover ventanas.")
             return false
         }
 
@@ -57,59 +55,86 @@ final class WindowSpaceMoverService {
         let originalCursorLocation = CGEvent(source: nil)?.location
 
         // 1. Enfocar la ventana (y cambiar a su Space origen si hacía falta)
-        print("[Atlas][Mover] Paso 1: enfocando \(windowItem.appName)...")
         windowFocusService.focus(windowItem: windowItem)
-        let focusDelayMs: UInt64 = sourceSpace.isCurrent ? 220 : 600
+        let focusDelayMs: UInt64 = sourceSpace.isCurrent ? 180 : 480
         try? await Task.sleep(for: .milliseconds(focusDelayMs))
 
         // 2. Calcular punto seguro en la barra de título (justo a la derecha de los semáforos)
         let grabPoint = titleBarGrabPoint(for: windowItem)
         let midDragPoint = CGPoint(x: grabPoint.x + 6, y: grabPoint.y + 2)
         let activeDragPoint = CGPoint(x: grabPoint.x + 14, y: grabPoint.y + 4)
-        print("[Atlas][Mover] Paso 2: agarrando barra de título en (\(Int(grabPoint.x)), \(Int(grabPoint.y))) (frame: \(windowItem.frame))")
 
         // 3. Sujetar la barra de título y superar el umbral de arrastre del WindowServer
         CGWarpMouseCursorPosition(grabPoint)
         postMouseEvent(type: .mouseMoved, at: grabPoint, source: eventSource)
-        try? await Task.sleep(for: .milliseconds(45))
+        try? await Task.sleep(for: .milliseconds(35))
 
         postMouseEvent(type: .leftMouseDown, at: grabPoint, source: eventSource)
-        try? await Task.sleep(for: .milliseconds(80))
+        try? await Task.sleep(for: .milliseconds(70))
 
         CGWarpMouseCursorPosition(midDragPoint)
         postMouseEvent(type: .leftMouseDragged, at: midDragPoint, source: eventSource)
-        try? await Task.sleep(for: .milliseconds(45))
+        try? await Task.sleep(for: .milliseconds(35))
 
         CGWarpMouseCursorPosition(activeDragPoint)
         postMouseEvent(type: .leftMouseDragged, at: activeDragPoint, source: eventSource)
-        try? await Task.sleep(for: .milliseconds(90))
+        try? await Task.sleep(for: .milliseconds(75))
 
-        // 4. Cambiar de Space con Control + Flecha Izquierda/Derecha (123 / 124)
-        let arrowKeyCode: CGKeyCode = stepDelta > 0 ? 124 : 123
-        let stepsCount = abs(stepDelta)
+        // 4. Salto directo al Escritorio N si está habilitado en macOS; si no, pasos con Control + Flechas
+        let targetDesktopNumber = targetIndex + 1
+        if let directShortcut = directDesktopShortcut(forDesktopNumber: targetDesktopNumber) {
+            postHotkey(
+                keyCode: directShortcut.keyCode,
+                flags: directShortcut.flags,
+                source: eventSource
+            )
+            try? await Task.sleep(for: .milliseconds(450))
+        } else {
+            let arrowKeyCode: CGKeyCode = stepDelta > 0 ? 124 : 123
+            let stepsCount = abs(stepDelta)
+            let arrowFlags: CGEventFlags = [.maskControl, .maskNumericPad, .maskSecondaryFn]
 
-        for step in 1...stepsCount {
-            print("[Atlas][Mover] Paso 3.\(step)/\(stepsCount): enviando Control + \(stepDelta > 0 ? "→" : "←") (keyCode \(arrowKeyCode))")
-            postControlArrowKey(keyCode: arrowKeyCode, source: eventSource)
-            try? await Task.sleep(for: .milliseconds(550))
+            for _ in 0..<stepsCount {
+                postHotkey(keyCode: arrowKeyCode, flags: arrowFlags, source: eventSource)
+                try? await Task.sleep(for: .milliseconds(380))
+            }
         }
 
         // 5. Devolver la ventana a su posición exacta, soltar ratón y restaurar el cursor
-        print("[Atlas][Mover] Paso 4: soltando ratón y restaurando cursor.")
         CGWarpMouseCursorPosition(grabPoint)
         postMouseEvent(type: .leftMouseDragged, at: grabPoint, source: eventSource)
-        try? await Task.sleep(for: .milliseconds(40))
+        try? await Task.sleep(for: .milliseconds(35))
 
         postMouseEvent(type: .leftMouseUp, at: grabPoint, source: eventSource)
-        try? await Task.sleep(for: .milliseconds(150))
+        try? await Task.sleep(for: .milliseconds(120))
 
         if let originalCursorLocation {
             CGWarpMouseCursorPosition(originalCursorLocation)
             postMouseEvent(type: .mouseMoved, at: originalCursorLocation, source: eventSource)
         }
 
-        logger.info("Secuencia de arrastre completada: \(windowItem.appName, privacy: .public) -> \(targetSpace.name, privacy: .public)")
+        logger.info("Ventana movida: \(windowItem.appName, privacy: .public) -> \(targetSpace.name, privacy: .public)")
         return true
+    }
+
+    private func directDesktopShortcut(forDesktopNumber desktopNumber: Int) -> (keyCode: CGKeyCode, flags: CGEventFlags)? {
+        guard (1...9).contains(desktopNumber) else { return nil }
+        let symbolicKey = String(117 + desktopNumber) // 118 = Desktop 1 ... 126 = Desktop 9
+
+        guard let hotkeysRoot = UserDefaults(suiteName: "com.apple.symbolichotkeys")?
+            .dictionary(forKey: "AppleSymbolicHotKeys"),
+              let entry = hotkeysRoot[symbolicKey] as? [String: Any],
+              let isEnabled = entry["enabled"] as? Bool,
+              isEnabled,
+              let valueDict = entry["value"] as? [String: Any],
+              let parameters = valueDict["parameters"] as? [Int],
+              parameters.count >= 3 else {
+            return nil
+        }
+
+        let keyCode = CGKeyCode(parameters[1])
+        let flags = CGEventFlags(rawValue: UInt64(parameters[2]))
+        return (keyCode, flags)
     }
 
     private func titleBarGrabPoint(for windowItem: WindowItem) -> CGPoint {
@@ -131,28 +156,31 @@ final class WindowSpaceMoverService {
         event.post(tap: .cghidEventTap)
     }
 
-    private func postControlArrowKey(keyCode: CGKeyCode, source: CGEventSource?) {
+    private func postHotkey(keyCode: CGKeyCode, flags: CGEventFlags, source: CGEventSource?) {
+        let usesControl = flags.contains(.maskControl)
         let controlKeyCode: CGKeyCode = 59
-        let arrowFlags: CGEventFlags = [.maskControl, .maskNumericPad, .maskSecondaryFn]
 
-        let controlDown = CGEvent(keyboardEventSource: source, virtualKey: controlKeyCode, keyDown: true)
-        controlDown?.flags = [.maskControl]
+        if usesControl {
+            let controlDown = CGEvent(keyboardEventSource: source, virtualKey: controlKeyCode, keyDown: true)
+            controlDown?.flags = [.maskControl]
+            controlDown?.post(tap: .cghidEventTap)
+            usleep(20_000)
+        }
 
-        let arrowDown = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true)
-        arrowDown?.flags = arrowFlags
+        let keyDown = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true)
+        keyDown?.flags = flags
+        let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false)
+        keyUp?.flags = flags
 
-        let arrowUp = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false)
-        arrowUp?.flags = arrowFlags
+        keyDown?.post(tap: .cghidEventTap)
+        usleep(35_000)
+        keyUp?.post(tap: .cghidEventTap)
 
-        let controlUp = CGEvent(keyboardEventSource: source, virtualKey: controlKeyCode, keyDown: false)
-        controlUp?.flags = []
-
-        controlDown?.post(tap: .cghidEventTap)
-        usleep(25_000)
-        arrowDown?.post(tap: .cghidEventTap)
-        usleep(40_000)
-        arrowUp?.post(tap: .cghidEventTap)
-        usleep(25_000)
-        controlUp?.post(tap: .cghidEventTap)
+        if usesControl {
+            usleep(20_000)
+            let controlUp = CGEvent(keyboardEventSource: source, virtualKey: controlKeyCode, keyDown: false)
+            controlUp?.flags = []
+            controlUp?.post(tap: .cghidEventTap)
+        }
     }
 }
