@@ -74,7 +74,12 @@ final class OverlayWindowController {
         }
 
         if !windowSpaceMoverService.ensureAccessibilityPermission() {
+            print("[Atlas] Falta permiso de Accesibilidad; abriendo Ajustes del Sistema.")
+            for window in overlayWindows {
+                window.level = .normal
+            }
             windowDiscoveryService.showStatusBanner("Activa Atlas en Ajustes > Privacidad > Accesibilidad para mover ventanas")
+            windowSpaceMoverService.openAccessibilitySettings()
             return
         }
 

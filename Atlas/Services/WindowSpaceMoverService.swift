@@ -21,6 +21,15 @@ final class WindowSpaceMoverService {
         return false
     }
 
+    func openAccessibilitySettings() {
+        guard let url = URL(
+            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        ) else {
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
+
     func moveWindow(
         _ windowItem: WindowItem,
         from sourceSpace: SpaceInfo,
@@ -78,6 +87,7 @@ final class WindowSpaceMoverService {
             postMouseEvent(type: .mouseMoved, at: originalCursorLocation)
         }
 
+        print("[Atlas] Moviendo \(windowItem.appName) (\(windowItem.id)) de \(sourceSpace.name) a \(targetSpace.name) (\(stepsCount) pasos)...")
         logger.info("Secuencia de arrastre completada: \(windowItem.appName, privacy: .public) -> \(targetSpace.name, privacy: .public)")
         return true
     }
