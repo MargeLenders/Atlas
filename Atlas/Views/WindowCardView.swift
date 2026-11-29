@@ -5,6 +5,7 @@ struct WindowCardView: View {
     let windowItem: WindowItem
     let appIcon: NSImage?
     let thumbnail: NSImage?
+    let onSelect: () -> Void
 
     @State private var isHovered = false
 
@@ -17,6 +18,10 @@ struct WindowCardView: View {
                 .frame(height: thumbnailAreaHeight)
 
             titleLabelView
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onSelect()
         }
         .scaleEffect(isHovered ? 1.03 : 1.0)
         .animation(.easeOut(duration: 0.14), value: isHovered)

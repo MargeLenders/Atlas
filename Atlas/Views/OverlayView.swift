@@ -4,6 +4,7 @@ struct OverlayView: View {
     let showsContent: Bool
     let permissionService: ScreenCapturePermissionService
     let windowDiscoveryService: WindowDiscoveryService
+    let onSelectWindow: (WindowItem) -> Void
     let onDismiss: () -> Void
 
     var body: some View {
@@ -13,7 +14,10 @@ struct OverlayView: View {
 
             if showsContent {
                 if permissionService.hasPermission {
-                    WindowGridView(windowDiscoveryService: windowDiscoveryService)
+                    WindowGridView(
+                        windowDiscoveryService: windowDiscoveryService,
+                        onSelectWindow: onSelectWindow
+                    )
                 } else {
                     permissionPromptView
                 }
@@ -74,6 +78,7 @@ struct OverlayView: View {
         showsContent: true,
         permissionService: ScreenCapturePermissionService(),
         windowDiscoveryService: WindowDiscoveryService(),
+        onSelectWindow: { _ in },
         onDismiss: {}
     )
 }

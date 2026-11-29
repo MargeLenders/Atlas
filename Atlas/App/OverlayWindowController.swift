@@ -4,14 +4,17 @@ import SwiftUI
 final class OverlayWindowController {
     private let permissionService: ScreenCapturePermissionService
     private let windowDiscoveryService: WindowDiscoveryService
+    private let windowFocusService: WindowFocusService
     private var overlayWindows: [OverlayWindow] = []
 
     init(
         permissionService: ScreenCapturePermissionService,
-        windowDiscoveryService: WindowDiscoveryService
+        windowDiscoveryService: WindowDiscoveryService,
+        windowFocusService: WindowFocusService
     ) {
         self.permissionService = permissionService
         self.windowDiscoveryService = windowDiscoveryService
+        self.windowFocusService = windowFocusService
     }
 
     func showOverlay() {
@@ -38,6 +41,16 @@ final class OverlayWindowController {
         let targetLevel: NSWindow.Level = permissionService.hasPermission ? .screenSaver : .normal
         for window in overlayWindows {
             window.level = targetLevel
+        }
+    }
+
+    func selectWindow(_ windowItem: WindowItem) {
+        hideOverlayWindows()
+        windowFocusService.focus(windowItem: windowItem)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            self?.closeOverlayWindows()
+            NSApp.terminate(nil)
         }
     }
 
@@ -70,6 +83,9 @@ final class OverlayWindowController {
             showsContent: isPrimaryScreen,
             permissionService: permissionService,
             windowDiscoveryService: windowDiscoveryService,
+            onSelectWindow: { [weak self] windowItem in
+                self?.selectWindow(windowItem)
+            },
             onDismiss: { [weak self] in
                 self?.dismissOverlay()
             }
@@ -82,6 +98,12 @@ final class OverlayWindowController {
         window.setFrame(screen.frame, display: true)
 
         return window
+    }
+
+    private func hideOverlayWindows() {
+        for window in overlayWindows {
+            window.orderOut(nil)
+        }
     }
 
     private func closeOverlayWindows() {

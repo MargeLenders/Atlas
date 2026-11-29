@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WindowGridView: View {
     let windowDiscoveryService: WindowDiscoveryService
+    let onSelectWindow: (WindowItem) -> Void
 
     @State private var selectedSpaceId: Int?
 
@@ -49,7 +50,10 @@ struct WindowGridView: View {
                             WindowCardView(
                                 windowItem: windowItem,
                                 appIcon: windowDiscoveryService.icon(for: windowItem.processId),
-                                thumbnail: windowDiscoveryService.thumbnail(for: windowItem.id)
+                                thumbnail: windowDiscoveryService.thumbnail(for: windowItem.id),
+                                onSelect: {
+                                    onSelectWindow(windowItem)
+                                }
                             )
                         }
                     }

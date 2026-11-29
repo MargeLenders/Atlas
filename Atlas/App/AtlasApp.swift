@@ -15,9 +15,11 @@ struct AtlasApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let permissionService = ScreenCapturePermissionService()
     private let windowDiscoveryService = WindowDiscoveryService()
+    private let windowFocusService = WindowFocusService()
     private lazy var overlayWindowController = OverlayWindowController(
         permissionService: permissionService,
-        windowDiscoveryService: windowDiscoveryService
+        windowDiscoveryService: windowDiscoveryService,
+        windowFocusService: windowFocusService
     )
 
     func applicationDidFinishLaunching(_ notification: Notification) {
