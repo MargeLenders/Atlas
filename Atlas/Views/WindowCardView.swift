@@ -25,9 +25,11 @@ struct WindowCardView: View {
         .opacity(isBeingDragged ? 0.35 : 1.0)
         .contentShape(Rectangle())
         .onTapGesture {
-            onSelect()
+            if !isBeingDragged {
+                onSelect()
+            }
         }
-        .simultaneousGesture(
+        .highPriorityGesture(
             DragGesture(minimumDistance: 12, coordinateSpace: .named("atlasCanvas"))
                 .onChanged { value in
                     onDragChanged(value.location)

@@ -50,6 +50,7 @@ final class AccessibilityWindowFocuser: WindowFocusing, @unchecked Sendable {
         }
 
         let appElement = AXUIElementCreateApplication(processId)
+        AXUIElementSetMessagingTimeout(appElement, 0.5)
         var windowsValue: CFTypeRef?
         let copyResult = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsValue)
 

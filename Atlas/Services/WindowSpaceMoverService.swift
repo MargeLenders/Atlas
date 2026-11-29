@@ -44,9 +44,11 @@ final class WindowSpaceMoverService {
         }
 
         let stepDelta = targetIndex - sourceIndex
+        print("[Atlas][Mover] sourceIndex=\(sourceIndex) (\(sourceSpace.name)), targetIndex=\(targetIndex) (\(targetSpace.name)), delta=\(stepDelta)")
         guard stepDelta != 0 else { return true }
 
         guard ensureAccessibilityPermission() else {
+            print("[Atlas][Mover] Sin permiso AX dentro de moveWindow.")
             logger.warning("Falta permiso de Accesibilidad para mover ventanas entre Spaces.")
             return false
         }
@@ -54,6 +56,7 @@ final class WindowSpaceMoverService {
         let originalCursorLocation = CGEvent(source: nil)?.location
 
         // 1. Enfocar la ventana (y cambiar a su Space origen si hacía falta)
+        print("[Atlas][Mover] Paso 1: enfocando \(windowItem.appName)...")
         windowFocusService.focus(windowItem: windowItem)
         let focusDelayMs: UInt64 = sourceSpace.isCurrent ? 180 : 520
         try? await Task.sleep(for: .milliseconds(focusDelayMs))
@@ -61,6 +64,7 @@ final class WindowSpaceMoverService {
         // 2. Calcular punto seguro en la barra de título (evitando los botones rojo/amarillo/verde)
         let grabPoint = titleBarGrabPoint(for: windowItem)
         let dragPoint = CGPoint(x: grabPoint.x + 2, y: grabPoint.y)
+        print("[Atlas][Mover] Paso 2: agarrando barra de título en (\(Int(grabPoint.x)), \(Int(grabPoint.y))) (frame: \(windowItem.frame))")
 
         // 3. Sujetar la barra de título
         postMouseEvent(type: .mouseMoved, at: grabPoint)
@@ -74,12 +78,14 @@ final class WindowSpaceMoverService {
         let arrowKeyCode: CGKeyCode = stepDelta > 0 ? 124 : 123
         let stepsCount = abs(stepDelta)
 
-        for _ in 0..<stepsCount {
+        for step in 1...stepsCount {
+            print("[Atlas][Mover] Paso 3.\(step)/\(stepsCount): enviando Control + \(stepDelta > 0 ? "→" : "←") (keyCode \(arrowKeyCode))")
             postControlArrowKey(keyCode: arrowKeyCode)
             try? await Task.sleep(for: .milliseconds(480))
         }
 
         // 5. Soltar la ventana en el Space destino y restaurar el cursor
+        print("[Atlas][Mover] Paso 4: soltando ratón y restaurando cursor.")
         postMouseEvent(type: .leftMouseUp, at: dragPoint)
         try? await Task.sleep(for: .milliseconds(120))
 
@@ -87,7 +93,6 @@ final class WindowSpaceMoverService {
             postMouseEvent(type: .mouseMoved, at: originalCursorLocation)
         }
 
-        print("[Atlas] Moviendo \(windowItem.appName) (\(windowItem.id)) de \(sourceSpace.name) a \(targetSpace.name) (\(stepsCount) pasos)...")
         logger.info("Secuencia de arrastre completada: \(windowItem.appName, privacy: .public) -> \(targetSpace.name, privacy: .public)")
         return true
     }

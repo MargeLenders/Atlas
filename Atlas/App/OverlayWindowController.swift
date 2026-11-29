@@ -49,6 +49,7 @@ final class OverlayWindowController {
     }
 
     func selectWindow(_ windowItem: WindowItem) {
+        guard !isMovingWindow else { return }
         hideOverlayWindows()
         windowFocusService.focus(windowItem: windowItem)
 
@@ -59,26 +60,37 @@ final class OverlayWindowController {
     }
 
     func moveWindow(_ windowItem: WindowItem, toSpace targetSpace: SpaceInfo) {
-        guard !isMovingWindow else { return }
-        guard windowItem.spaceId != targetSpace.id else { return }
+        print("[Atlas][Mover] Inicio moveWindow: \(windowItem.appName) (id: \(windowItem.id)) -> \(targetSpace.name) (id: \(targetSpace.id))")
+        guard !isMovingWindow else {
+            print("[Atlas][Mover] Abortado: ya hay un movimiento en curso.")
+            return
+        }
+        guard windowItem.spaceId != targetSpace.id else {
+            print("[Atlas][Mover] Abortado: ya está en \(targetSpace.name).")
+            return
+        }
 
         // 1. Intento silencioso primero (por si el sistema permite SkyLight directo)
         if windowDiscoveryService.moveWindow(windowId: windowItem.id, toSpace: targetSpace) {
+            print("[Atlas][Mover] Movida silenciosamente vía SkyLight.")
             return
         }
 
         // 2. Plan B compatible con SIP: sujetar barra de título + Control + Flechas
         guard let sourceSpaceId = windowItem.spaceId,
               let sourceSpace = windowDiscoveryService.spaces.first(where: { $0.id == sourceSpaceId }) else {
+            print("[Atlas][Mover] Abortado: no se encontró sourceSpace para \(String(describing: windowItem.spaceId)).")
             return
         }
 
-        if !windowSpaceMoverService.ensureAccessibilityPermission() {
-            print("[Atlas] Falta permiso de Accesibilidad; abriendo Ajustes del Sistema.")
+        let hasAccessibility = windowSpaceMoverService.ensureAccessibilityPermission()
+        print("[Atlas][Mover] AXIsProcessTrusted = \(hasAccessibility)")
+        if !hasAccessibility {
+            print("[Atlas][Mover] Falta permiso en 'Control de dispositivos y acceso a los datos'.")
             for window in overlayWindows {
                 window.level = .normal
             }
-            windowDiscoveryService.showStatusBanner("Activa Atlas en Ajustes > Privacidad > Accesibilidad para mover ventanas")
+            windowDiscoveryService.showStatusBanner("Activa Atlas en Control de dispositivos y acceso a los datos")
             windowSpaceMoverService.openAccessibilitySettings()
             return
         }
@@ -99,13 +111,17 @@ final class OverlayWindowController {
             self.showOverlay()
             await self.windowDiscoveryService.loadWindows()
 
+            let updatedSpace = self.windowDiscoveryService.windows.first(where: { $0.id == windowItem.id })?.spaceLabel ?? "desconocido"
+            print("[Atlas][Mover] Resultado final: moved=\(moved), Space actual de ventana=\(updatedSpace)")
+
             if moved {
-                self.windowDiscoveryService.showStatusBanner("Movida a \(targetSpace.name)")
+                self.windowDiscoveryService.showStatusBanner("Ventana ahora en \(updatedSpace)")
             }
         }
     }
 
     func dismissOverlay() {
+        guard !isMovingWindow else { return }
         closeOverlayWindows()
         NSApp.terminate(nil)
     }
