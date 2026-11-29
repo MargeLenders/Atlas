@@ -20,4 +20,4 @@ Registro de avance paso a paso de Atlas (macOS 27.2, SwiftUI + AppKit, sin Sandb
 - [x] Clic en el fondo vacío cierra Atlas (como Mission Control)
 
 ## Avance v2
-- [x] Arrastrar una miniatura sobre un Space de la tira superior para moverla a ese Space (`SLSMoveWindowsToManagedSpace` aislado en `PrivateAPI/`)
+- [x] Arrastrar una miniatura sobre un Space de la tira superior para moverla a ese Space (`DragGesture` + `WindowSpaceMoverService` compatible con SIP activo)

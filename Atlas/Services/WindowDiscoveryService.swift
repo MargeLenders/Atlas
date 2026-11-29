@@ -31,6 +31,10 @@ final class WindowDiscoveryService {
         thumbnailsByWindowId[windowId]
     }
 
+    func showStatusBanner(_ message: String) {
+        showBanner(message)
+    }
+
     @discardableResult
     func moveWindow(windowId: CGWindowID, toSpace targetSpace: SpaceInfo) -> Bool {
         guard let index = windows.firstIndex(where: { $0.id == windowId }) else {
@@ -57,10 +61,8 @@ final class WindowDiscoveryService {
             )
             showBanner("Movida a \(targetSpace.name)")
             return true
-        } else {
-            showBanner("macOS no permitió mover esta ventana a \(targetSpace.name)")
-            return false
         }
+        return false
     }
 
     func loadWindows() async {

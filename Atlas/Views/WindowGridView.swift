@@ -4,6 +4,7 @@ import SwiftUI
 struct WindowGridView: View {
     let windowDiscoveryService: WindowDiscoveryService
     let onSelectWindow: (WindowItem) -> Void
+    let onMoveWindow: (WindowItem, SpaceInfo) -> Void
 
     @State private var selectedSpaceId: Int?
     @State private var draggedWindow: WindowItem?
@@ -176,7 +177,7 @@ struct WindowGridView: View {
                             onDragEnded: { location in
                                 if let targetId = spaceId(at: location),
                                    let targetSpace = windowDiscoveryService.spaces.first(where: { $0.id == targetId }) {
-                                    windowDiscoveryService.moveWindow(windowId: windowItem.id, toSpace: targetSpace)
+                                    onMoveWindow(windowItem, targetSpace)
                                 }
                                 draggedWindow = nil
                             }

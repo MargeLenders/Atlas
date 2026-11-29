@@ -5,16 +5,20 @@ final class OverlayWindowController {
     private let permissionService: ScreenCapturePermissionService
     private let windowDiscoveryService: WindowDiscoveryService
     private let windowFocusService: WindowFocusService
+    private let windowSpaceMoverService: WindowSpaceMoverService
     private var overlayWindows: [OverlayWindow] = []
+    private var isMovingWindow = false
 
     init(
         permissionService: ScreenCapturePermissionService,
         windowDiscoveryService: WindowDiscoveryService,
-        windowFocusService: WindowFocusService
+        windowFocusService: WindowFocusService,
+        windowSpaceMoverService: WindowSpaceMoverService
     ) {
         self.permissionService = permissionService
         self.windowDiscoveryService = windowDiscoveryService
         self.windowFocusService = windowFocusService
+        self.windowSpaceMoverService = windowSpaceMoverService
     }
 
     func showOverlay() {
@@ -54,6 +58,48 @@ final class OverlayWindowController {
         }
     }
 
+    func moveWindow(_ windowItem: WindowItem, toSpace targetSpace: SpaceInfo) {
+        guard !isMovingWindow else { return }
+        guard windowItem.spaceId != targetSpace.id else { return }
+
+        // 1. Intento silencioso primero (por si el sistema permite SkyLight directo)
+        if windowDiscoveryService.moveWindow(windowId: windowItem.id, toSpace: targetSpace) {
+            return
+        }
+
+        // 2. Plan B compatible con SIP: sujetar barra de título + Control + Flechas
+        guard let sourceSpaceId = windowItem.spaceId,
+              let sourceSpace = windowDiscoveryService.spaces.first(where: { $0.id == sourceSpaceId }) else {
+            return
+        }
+
+        if !windowSpaceMoverService.ensureAccessibilityPermission() {
+            windowDiscoveryService.showStatusBanner("Activa Atlas en Ajustes > Privacidad > Accesibilidad para mover ventanas")
+            return
+        }
+
+        isMovingWindow = true
+        hideOverlayWindows()
+
+        Task { [weak self] in
+            guard let self else { return }
+            let moved = await self.windowSpaceMoverService.moveWindow(
+                windowItem,
+                from: sourceSpace,
+                to: targetSpace,
+                allSpaces: self.windowDiscoveryService.spaces
+            )
+
+            self.isMovingWindow = false
+            self.showOverlay()
+            await self.windowDiscoveryService.loadWindows()
+
+            if moved {
+                self.windowDiscoveryService.showStatusBanner("Movida a \(targetSpace.name)")
+            }
+        }
+    }
+
     func dismissOverlay() {
         closeOverlayWindows()
         NSApp.terminate(nil)
@@ -85,6 +131,9 @@ final class OverlayWindowController {
             windowDiscoveryService: windowDiscoveryService,
             onSelectWindow: { [weak self] windowItem in
                 self?.selectWindow(windowItem)
+            },
+            onMoveWindow: { [weak self] windowItem, targetSpace in
+                self?.moveWindow(windowItem, toSpace: targetSpace)
             },
             onDismiss: { [weak self] in
                 self?.dismissOverlay()

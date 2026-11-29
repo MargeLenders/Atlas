@@ -16,10 +16,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let permissionService = ScreenCapturePermissionService()
     private let windowDiscoveryService = WindowDiscoveryService()
     private let windowFocusService = WindowFocusService()
+    private lazy var windowSpaceMoverService = WindowSpaceMoverService(
+        windowFocusService: windowFocusService
+    )
     private lazy var overlayWindowController = OverlayWindowController(
         permissionService: permissionService,
         windowDiscoveryService: windowDiscoveryService,
-        windowFocusService: windowFocusService
+        windowFocusService: windowFocusService,
+        windowSpaceMoverService: windowSpaceMoverService
     )
 
     func applicationDidFinishLaunching(_ notification: Notification) {
