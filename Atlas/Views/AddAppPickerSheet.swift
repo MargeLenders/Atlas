@@ -2,9 +2,13 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Modal «Añadir app» para elegir una app abierta o desde /Applications y crear su primera automatización.
+/// Modal reutilizable para elegir una app abierta o desde /Applications.
 struct AddAppPickerSheet: View {
     let existingAppBundleIds: Set<String>
+    var title: String = "Añadir app"
+    var subtitle: String = "Elige la app a la que quieres asignar automatizaciones."
+    var confirmButtonVerb: String = "Añadir"
+    var infoBannerOverride: String? = nil
     let onSelectApp: (AppScope) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -36,9 +40,9 @@ struct AddAppPickerSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Añadir app")
+                Text(title)
                     .font(.title2.weight(.semibold))
-                Text("Elige la app a la que quieres asignar automatizaciones.")
+                Text(subtitle)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -134,6 +138,9 @@ struct AddAppPickerSheet: View {
     }
 
     private var infoBannerText: String {
+        if let infoBannerOverride {
+            return infoBannerOverride
+        }
         if let selectedApp {
             return "Atlas leerá los menús de \(selectedApp.name) con el permiso de Accesibilidad que ya diste, para que elijas pasos sin escribirlos."
         }
@@ -142,9 +149,9 @@ struct AddAppPickerSheet: View {
 
     private var primaryButtonTitle: String {
         if let selectedApp {
-            return "Añadir \(selectedApp.name)"
+            return "\(confirmButtonVerb) \(selectedApp.name)"
         }
-        return "Añadir app"
+        return "\(confirmButtonVerb) app"
     }
 
     private func appRow(_ app: RunningAppOption) -> some View {

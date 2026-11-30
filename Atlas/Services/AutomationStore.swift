@@ -10,6 +10,7 @@ final class AutomationStore {
         static let minimumInterStepDelayMs = "atlas.execution.minimumInterStepDelayMs"
         static let menuWaitTimeoutSeconds = "atlas.execution.menuWaitTimeoutSeconds"
         static let stopOnFirstFailure = "atlas.execution.stopOnFirstFailure"
+        static let trackpadHapticStyle = "atlas.execution.trackpadHapticStyle"
     }
 
     private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "AutomationStore")
@@ -57,13 +58,18 @@ final class AutomationStore {
         defaults.register(defaults: [
             PreferenceKey.minimumInterStepDelayMs: SequenceExecutionSettings.default.minimumInterStepDelayMs,
             PreferenceKey.menuWaitTimeoutSeconds: SequenceExecutionSettings.default.menuWaitTimeoutSeconds,
-            PreferenceKey.stopOnFirstFailure: SequenceExecutionSettings.default.stopOnFirstFailure
+            PreferenceKey.stopOnFirstFailure: SequenceExecutionSettings.default.stopOnFirstFailure,
+            PreferenceKey.trackpadHapticStyle: SequenceExecutionSettings.default.trackpadHapticStyle.rawValue
         ])
+
+        let savedHapticRaw = defaults.string(forKey: PreferenceKey.trackpadHapticStyle) ?? ""
+        let savedHapticStyle = HapticFeedbackStyle(rawValue: savedHapticRaw) ?? .subtle
 
         self.executionSettings = SequenceExecutionSettings(
             minimumInterStepDelayMs: defaults.integer(forKey: PreferenceKey.minimumInterStepDelayMs),
             menuWaitTimeoutSeconds: defaults.integer(forKey: PreferenceKey.menuWaitTimeoutSeconds),
-            stopOnFirstFailure: defaults.bool(forKey: PreferenceKey.stopOnFirstFailure)
+            stopOnFirstFailure: defaults.bool(forKey: PreferenceKey.stopOnFirstFailure),
+            trackpadHapticStyle: savedHapticStyle
         )
 
         loadOrMigrate()
@@ -106,15 +112,33 @@ final class AutomationStore {
     }
 
     @discardableResult
-    func duplicateAutomation(id: UUID) -> AtlasAutomation? {
+    func addAutomation(
+        from template: AutomationTemplate,
+        appScope: AppScope? = nil
+    ) -> AtlasAutomation {
+        let newAutomation = template.makeAutomation(overrideAppScope: appScope)
+        automations.append(newAutomation)
+        return newAutomation
+    }
+
+    @discardableResult
+    func duplicateAutomation(
+        id: UUID,
+        targetAppScope: AppScope? = nil
+    ) -> AtlasAutomation? {
         guard let original = automations.first(where: { $0.id == id }) else {
             return nil
         }
         var copy = original
         copy.id = UUID()
-        copy.name = "\(original.name) (copia)"
-        if case .keyboard = copy.trigger {
-            copy.trigger = .keyboard(keyCombo: nil)
+        if let targetAppScope {
+            copy.appScope = targetAppScope
+            copy.name = original.name
+        } else {
+            copy.name = "\(original.name) (copia)"
+            if case .keyboard = copy.trigger {
+                copy.trigger = .keyboard(keyCombo: nil)
+            }
         }
         copy.steps = original.steps.map { step in
             var stepCopy = step
@@ -135,10 +159,14 @@ final class AutomationStore {
 
     func matchingAutomation(
         for gesture: TrackpadGestureKind,
+        modifiers: KeyModifiers = [],
         frontmostBundleIdentifier: String?
     ) -> AtlasAutomation? {
         let enabledMatches = automations.filter {
-            $0.isEnabled && !$0.steps.isEmpty && $0.trigger.trackpadGestureKind == gesture
+            $0.isEnabled
+                && !$0.steps.isEmpty
+                && $0.trigger.trackpadGestureKind == gesture
+                && $0.trigger.trackpadModifiers == modifiers
         }
 
         if let specificMatch = enabledMatches.first(where: { automation in
@@ -152,7 +180,7 @@ final class AutomationStore {
 
         return enabledMatches.first { automation in
             if case .allApps = automation.appScope {
-                return true
+                return !automation.isExcluded(bundleIdentifier: frontmostBundleIdentifier)
             }
             return false
         }
@@ -171,8 +199,12 @@ final class AutomationStore {
             }
 
             switch (candidate.appScope, automation.appScope) {
-            case (.allApps, _), (_, .allApps):
+            case (.allApps, .allApps):
                 return true
+            case (.allApps, .specificApp(let bundleId, _)):
+                return !candidate.isExcluded(bundleIdentifier: bundleId)
+            case (.specificApp(let bundleId, _), .allApps):
+                return !automation.isExcluded(bundleIdentifier: bundleId)
             case (.specificApp(let lhsBundle, _), .specificApp(let rhsBundle, _)):
                 return lhsBundle == rhsBundle
             }
@@ -352,5 +384,6 @@ final class AutomationStore {
         defaults.set(executionSettings.minimumInterStepDelayMs, forKey: PreferenceKey.minimumInterStepDelayMs)
         defaults.set(executionSettings.menuWaitTimeoutSeconds, forKey: PreferenceKey.menuWaitTimeoutSeconds)
         defaults.set(executionSettings.stopOnFirstFailure, forKey: PreferenceKey.stopOnFirstFailure)
+        defaults.set(executionSettings.trackpadHapticStyle.rawValue, forKey: PreferenceKey.trackpadHapticStyle)
     }
 }

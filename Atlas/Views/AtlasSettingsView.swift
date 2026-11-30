@@ -18,6 +18,8 @@ struct AtlasSettingsView: View {
     @State private var selectedAutomationId: UUID?
     @State private var searchText = ""
     @State private var isShowingAddAppSheet = false
+    @State private var isShowingTemplatesSheet = false
+    @State private var duplicatingToAppAutomationId: UUID?
 
     init(
         controller: AtlasMenuBarController,
@@ -140,6 +142,56 @@ struct AtlasSettingsView: View {
                 selectedDestination = .app(chosenAppScope)
                 selectedAutomationId = created.id
             }
+        }
+        .sheet(isPresented: $isShowingTemplatesSheet) {
+            let currentAppScope: AppScope? = {
+                if case .app(let scope) = selectedDestination { return scope }
+                return nil
+            }()
+            AutomationTemplatesSheet(targetAppScope: currentAppScope) { template in
+                let created = store.addAutomation(from: template, appScope: currentAppScope)
+                if case .category(let category) = selectedDestination,
+                   category != created.trigger.category {
+                    selectedDestination = .all
+                }
+                selectedAutomationId = created.id
+            }
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { duplicatingToAppAutomationId != nil },
+                set: { isPresented in
+                    if !isPresented { duplicatingToAppAutomationId = nil }
+                }
+            )
+        ) {
+            if let sourceId = duplicatingToAppAutomationId {
+                AddAppPickerSheet(
+                    existingAppBundleIds: existingAppBundleIds,
+                    title: "Duplicar en otra app",
+                    subtitle: "Elige la app destino para esta copia de la automatización.",
+                    confirmButtonVerb: "Duplicar en",
+                    infoBannerOverride: "La copia conservará el mismo disparador y pasos, pero aplicada solo a la app elegida."
+                ) { targetScope in
+                    if let copy = store.duplicateAutomation(id: sourceId, targetAppScope: targetScope) {
+                        selectedDestination = .app(targetScope)
+                        selectedAutomationId = copy.id
+                    }
+                    duplicatingToAppAutomationId = nil
+                }
+            }
+        }
+        .background {
+            Button("") {
+                guard selectedDestination != .settings,
+                      let selectedId = selectedAutomationId,
+                      let copy = store.duplicateAutomation(id: selectedId) else {
+                    return
+                }
+                selectedAutomationId = copy.id
+            }
+            .keyboardShortcut("d", modifiers: .command)
+            .opacity(0)
         }
     }
 
@@ -495,6 +547,14 @@ struct AtlasSettingsView: View {
                         Label(category.sidebarTitle, systemImage: category.systemImage)
                     }
                 }
+
+                Divider()
+
+                Button {
+                    isShowingTemplatesSheet = true
+                } label: {
+                    Label("Desde plantilla…", systemImage: "sparkles.rectangle.stack")
+                }
             } label: {
                 Label("Nueva", systemImage: "plus")
                     .font(.subheadline.weight(.semibold))
@@ -633,6 +693,10 @@ struct AtlasSettingsView: View {
                     selectedAutomationId = copy.id
                 }
             }
+            Button("Duplicar en otra app…") {
+                duplicatingToAppAutomationId = automation.id
+            }
+            Divider()
             Button("Eliminar", role: .destructive) {
                 deleteAutomation(id: automation.id)
             }
@@ -675,10 +739,20 @@ struct AtlasSettingsView: View {
             Text("Sin automatizaciones aquí")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
-            Text("Pulsa «+ Nueva» para crear tu primera automatización.")
+            Text("Pulsa «+ Nueva» para crear una automatización o arranca desde una plantilla.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
+
+            Button {
+                isShowingTemplatesSheet = true
+            } label: {
+                Label("Explorar plantillas", systemImage: "sparkles.rectangle.stack")
+                    .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 42)
@@ -808,9 +882,10 @@ private struct AtlasGeneralSettingsView: View {
                 }
 
                 HStack(alignment: .top, spacing: 16) {
-                    // Columna izquierda: Arranque + Ejecución de secuencias
+                    // Columna izquierda: Arranque + Trackpad + Ejecución de secuencias
                     VStack(spacing: 16) {
                         startupCard
+                        trackpadHapticsCard
                         executionSettingsCard
                     }
                     .frame(maxWidth: .infinity)
@@ -888,6 +963,47 @@ private struct AtlasGeneralSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
+            }
+        }
+    }
+
+    private var trackpadHapticsCard: some View {
+        settingsCard(title: "Trackpad") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Vibración háptica")
+                            .font(.subheadline.weight(.semibold))
+                        Text("Toque táctil del Taptic Engine al disparar gestos o esquinas.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Probar") {
+                        controller.testHapticFeedback()
+                    }
+                    .controlSize(.small)
+                    .disabled(store.executionSettings.trackpadHapticStyle == .off)
+                }
+
+                Picker(
+                    "Vibración háptica",
+                    selection: Binding(
+                        get: { store.executionSettings.trackpadHapticStyle },
+                        set: { newStyle in
+                            store.executionSettings.trackpadHapticStyle = newStyle
+                            if newStyle != .off {
+                                controller.testHapticFeedback(style: newStyle)
+                            }
+                        }
+                    )
+                ) {
+                    ForEach(HapticFeedbackStyle.allCases) { style in
+                        Text(style.displayName).tag(style)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
         }
     }

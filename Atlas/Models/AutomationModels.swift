@@ -268,10 +268,10 @@ extension TrackpadGestureKind {
 }
 
 /// Disparador unificado de una automatización (teclado, gesto multitouch o esquina del trackpad).
-enum AutomationTrigger: Codable, Hashable, Sendable {
+enum AutomationTrigger: Hashable, Sendable {
     case keyboard(keyCombo: KeyCombo?)
-    case gesture(gesture: TrackpadGestureKind)
-    case corner(corner: TrackpadCorner, action: TrackpadCornerAction)
+    case gesture(gesture: TrackpadGestureKind, modifiers: KeyModifiers = [])
+    case corner(corner: TrackpadCorner, action: TrackpadCornerAction, modifiers: KeyModifiers = [])
 
     var category: AutomationTriggerCategory {
         switch self {
@@ -292,10 +292,21 @@ enum AutomationTrigger: Codable, Hashable, Sendable {
         switch self {
         case .keyboard:
             return nil
-        case .gesture(let gesture):
+        case .gesture(let gesture, _):
             return gesture
-        case .corner(let corner, let action):
+        case .corner(let corner, let action, _):
             return action == .tap ? corner.tapGesture : corner.clickGesture
+        }
+    }
+
+    var trackpadModifiers: KeyModifiers {
+        switch self {
+        case .keyboard:
+            return []
+        case .gesture(_, let modifiers):
+            return modifiers
+        case .corner(_, _, let modifiers):
+            return modifiers
         }
     }
 
@@ -312,15 +323,19 @@ enum AutomationTrigger: Codable, Hashable, Sendable {
         switch self {
         case .keyboard(let keyCombo):
             return keyCombo?.displayString ?? "Sin atajo"
-        case .gesture(let gesture):
-            return gesture.pillBadgeText
-        case .corner(let corner, let action):
-            return "\(action.displayName) \(corner.shortArrow)"
+        case .gesture(let gesture, let modifiers):
+            let prefix = modifiers.displaySymbols
+            return prefix.isEmpty ? gesture.pillBadgeText : "\(prefix) \(gesture.pillBadgeText)"
+        case .corner(let corner, let action, let modifiers):
+            let prefix = modifiers.displaySymbols
+            let base = "\(action.displayName) \(corner.shortArrow)"
+            return prefix.isEmpty ? base : "\(prefix) \(base)"
         }
     }
 
     var macOSSystemConflictWarning: String? {
-        trackpadGestureKind?.macOSSystemConflictWarning
+        guard trackpadModifiers.isEmpty else { return nil }
+        return trackpadGestureKind?.macOSSystemConflictWarning
     }
 
     static func defaultTrigger(for category: AutomationTriggerCategory) -> AutomationTrigger {
@@ -328,27 +343,148 @@ enum AutomationTrigger: Codable, Hashable, Sendable {
         case .keyboard:
             return .keyboard(keyCombo: nil)
         case .gesture:
-            return .gesture(gesture: .fourFingerSwipeUp)
+            return .gesture(gesture: .fourFingerSwipeUp, modifiers: [])
         case .corner:
-            return .corner(corner: .topLeft, action: .tap)
+            return .corner(corner: .topLeft, action: .tap, modifiers: [])
         }
     }
 
-    static func fromTrackpadGesture(_ gesture: TrackpadGestureKind) -> AutomationTrigger {
+    static func fromTrackpadGesture(
+        _ gesture: TrackpadGestureKind,
+        modifiers: KeyModifiers = []
+    ) -> AutomationTrigger {
         if let cornerInfo = gesture.cornerComponents {
-            return .corner(corner: cornerInfo.corner, action: cornerInfo.action)
+            return .corner(corner: cornerInfo.corner, action: cornerInfo.action, modifiers: modifiers)
         }
-        return .gesture(gesture: gesture)
+        return .gesture(gesture: gesture, modifiers: modifiers)
     }
 }
 
-/// Ajustes configurables para la ejecución de secuencias de pasos.
+extension AutomationTrigger: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case keyboard
+        case gesture
+        case corner
+    }
+
+    private enum KeyboardKeys: String, CodingKey {
+        case keyCombo
+    }
+
+    private enum GestureKeys: String, CodingKey {
+        case gesture
+        case modifiers
+    }
+
+    private enum CornerKeys: String, CodingKey {
+        case corner
+        case action
+        case modifiers
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if container.contains(.keyboard) {
+            let nested = try container.nestedContainer(keyedBy: KeyboardKeys.self, forKey: .keyboard)
+            let keyCombo = try nested.decodeIfPresent(KeyCombo.self, forKey: .keyCombo)
+            self = .keyboard(keyCombo: keyCombo)
+        } else if container.contains(.gesture) {
+            let nested = try container.nestedContainer(keyedBy: GestureKeys.self, forKey: .gesture)
+            let gesture = try nested.decode(TrackpadGestureKind.self, forKey: .gesture)
+            let modifiers = try nested.decodeIfPresent(KeyModifiers.self, forKey: .modifiers) ?? []
+            self = .gesture(gesture: gesture, modifiers: modifiers)
+        } else if container.contains(.corner) {
+            let nested = try container.nestedContainer(keyedBy: CornerKeys.self, forKey: .corner)
+            let corner = try nested.decode(TrackpadCorner.self, forKey: .corner)
+            let action = try nested.decode(TrackpadCornerAction.self, forKey: .action)
+            let modifiers = try nested.decodeIfPresent(KeyModifiers.self, forKey: .modifiers) ?? []
+            self = .corner(corner: corner, action: action, modifiers: modifiers)
+        } else {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "AutomationTrigger desconocido en JSON."
+                )
+            )
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .keyboard(let keyCombo):
+            var nested = container.nestedContainer(keyedBy: KeyboardKeys.self, forKey: .keyboard)
+            try nested.encodeIfPresent(keyCombo, forKey: .keyCombo)
+        case .gesture(let gesture, let modifiers):
+            var nested = container.nestedContainer(keyedBy: GestureKeys.self, forKey: .gesture)
+            try nested.encode(gesture, forKey: .gesture)
+            if !modifiers.isEmpty {
+                try nested.encode(modifiers, forKey: .modifiers)
+            }
+        case .corner(let corner, let action, let modifiers):
+            var nested = container.nestedContainer(keyedBy: CornerKeys.self, forKey: .corner)
+            try nested.encode(corner, forKey: .corner)
+            try nested.encode(action, forKey: .action)
+            if !modifiers.isEmpty {
+                try nested.encode(modifiers, forKey: .modifiers)
+            }
+        }
+    }
+}
+
+/// Intensidad de la vibración háptica al disparar gestos y esquinas del trackpad.
+enum HapticFeedbackStyle: String, Codable, CaseIterable, Hashable, Identifiable, Sendable {
+    case off
+    case subtle
+    case firm
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .off: return "Desactivada"
+        case .subtle: return "Sutil"
+        case .firm: return "Firme"
+        }
+    }
+}
+
+/// Ajustes configurables para la ejecución de secuencias de pasos y respuesta háptica.
 struct SequenceExecutionSettings: Codable, Hashable, Sendable {
     var minimumInterStepDelayMs: Int = 140
     var menuWaitTimeoutSeconds: Int = 3
     var stopOnFirstFailure: Bool = true
+    var trackpadHapticStyle: HapticFeedbackStyle = .subtle
 
     nonisolated static let `default` = SequenceExecutionSettings()
+
+    init(
+        minimumInterStepDelayMs: Int = 140,
+        menuWaitTimeoutSeconds: Int = 3,
+        stopOnFirstFailure: Bool = true,
+        trackpadHapticStyle: HapticFeedbackStyle = .subtle
+    ) {
+        self.minimumInterStepDelayMs = minimumInterStepDelayMs
+        self.menuWaitTimeoutSeconds = menuWaitTimeoutSeconds
+        self.stopOnFirstFailure = stopOnFirstFailure
+        self.trackpadHapticStyle = trackpadHapticStyle
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.minimumInterStepDelayMs = try container.decodeIfPresent(Int.self, forKey: .minimumInterStepDelayMs) ?? 140
+        self.menuWaitTimeoutSeconds = try container.decodeIfPresent(Int.self, forKey: .menuWaitTimeoutSeconds) ?? 3
+        self.stopOnFirstFailure = try container.decodeIfPresent(Bool.self, forKey: .stopOnFirstFailure) ?? true
+        self.trackpadHapticStyle = try container.decodeIfPresent(HapticFeedbackStyle.self, forKey: .trackpadHapticStyle) ?? .subtle
+    }
+}
+
+/// App excluida explícitamente en una automatización configurada para "Todas las apps".
+struct ExcludedApp: Codable, Hashable, Identifiable, Sendable {
+    var bundleIdentifier: String
+    var appName: String
+
+    var id: String { bundleIdentifier }
 }
 
 /// Modelo unificado de automatización de Atlas: Disparador → App → Pasos.
@@ -356,9 +492,39 @@ struct AtlasAutomation: Codable, Identifiable, Hashable, Sendable {
     var id: UUID = UUID()
     var name: String
     var appScope: AppScope
+    var excludedApps: [ExcludedApp] = []
     var trigger: AutomationTrigger
     var isEnabled: Bool = true
     var steps: [SequenceStep] = []
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        appScope: AppScope,
+        excludedApps: [ExcludedApp] = [],
+        trigger: AutomationTrigger,
+        isEnabled: Bool = true,
+        steps: [SequenceStep] = []
+    ) {
+        self.id = id
+        self.name = name
+        self.appScope = appScope
+        self.excludedApps = excludedApps
+        self.trigger = trigger
+        self.isEnabled = isEnabled
+        self.steps = steps
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.name = try container.decode(String.self, forKey: .name)
+        self.appScope = try container.decode(AppScope.self, forKey: .appScope)
+        self.excludedApps = try container.decodeIfPresent([ExcludedApp].self, forKey: .excludedApps) ?? []
+        self.trigger = try container.decode(AutomationTrigger.self, forKey: .trigger)
+        self.isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+        self.steps = try container.decodeIfPresent([SequenceStep].self, forKey: .steps) ?? []
+    }
 
     var isRunnable: Bool {
         trigger.isConfigured && !steps.isEmpty
@@ -369,6 +535,24 @@ struct AtlasAutomation: Codable, Identifiable, Hashable, Sendable {
         case 0: return "Sin pasos"
         case 1: return "1 paso"
         default: return "\(steps.count) pasos"
+        }
+    }
+
+    func isExcluded(bundleIdentifier: String?) -> Bool {
+        guard case .allApps = appScope,
+              let bundleIdentifier,
+              !excludedApps.isEmpty else {
+            return false
+        }
+        return excludedApps.contains { $0.bundleIdentifier == bundleIdentifier }
+    }
+
+    func applies(toFrontmostBundleIdentifier bundleIdentifier: String?) -> Bool {
+        switch appScope {
+        case .allApps:
+            return !isExcluded(bundleIdentifier: bundleIdentifier)
+        case .specificApp(let targetBundleId, _):
+            return targetBundleId == bundleIdentifier
         }
     }
 

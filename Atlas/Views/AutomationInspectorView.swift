@@ -17,7 +17,9 @@ struct AutomationInspectorView: View {
 
     @State private var editingMenuStepId: UUID?
     @State private var isAddingMenuStep = false
+    @State private var isShowingExcludeAppSheet = false
     @State private var expandedStepIds: Set<UUID> = []
+    @State private var draggedStepId: UUID?
 
     private var triggerCategory: AutomationTriggerCategory {
         automation.trigger.category
@@ -65,6 +67,25 @@ struct AutomationInspectorView: View {
                 ) { updatedPath in
                     automation.steps[idx].kind = .menuAction(menuPath: updatedPath)
                     editingMenuStepId = nil
+                }
+            }
+        }
+        .sheet(isPresented: $isShowingExcludeAppSheet) {
+            AddAppPickerSheet(
+                existingAppBundleIds: Set(automation.excludedApps.map(\.bundleIdentifier)),
+                title: "Excluir app",
+                subtitle: "Elige una app donde esta regla global NO debe dispararse.",
+                confirmButtonVerb: "Excluir",
+                infoBannerOverride: "Cuando esta app esté en primer plano, Atlas ignorará esta automatización."
+            ) { chosenScope in
+                if case .specificApp(let bundleId, let appName) = chosenScope,
+                   !automation.excludedApps.contains(where: { $0.bundleIdentifier == bundleId }) {
+                    automation.excludedApps.append(
+                        ExcludedApp(bundleIdentifier: bundleId, appName: appName)
+                    )
+                    automation.excludedApps.sort {
+                        $0.appName.localizedCaseInsensitiveCompare($1.appName) == .orderedAscending
+                    }
                 }
             }
         }
@@ -143,10 +164,10 @@ struct AutomationInspectorView: View {
             switch automation.trigger {
             case .keyboard:
                 keyboardTriggerContent
-            case .gesture(let gesture):
-                gestureTriggerContent(gesture)
-            case .corner(let corner, let action):
-                cornerTriggerContent(corner: corner, action: action)
+            case .gesture(let gesture, let modifiers):
+                gestureTriggerContent(gesture, modifiers: modifiers)
+            case .corner(let corner, let action, let modifiers):
+                cornerTriggerContent(corner: corner, action: action, modifiers: modifiers)
             }
 
             if let conflictingAutomation {
@@ -191,7 +212,10 @@ struct AutomationInspectorView: View {
         }
     }
 
-    private func gestureTriggerContent(_ gesture: TrackpadGestureKind) -> some View {
+    private func gestureTriggerContent(
+        _ gesture: TrackpadGestureKind,
+        modifiers: KeyModifiers
+    ) -> some View {
         let visual = gesture.visualComponents
         let fingerCounts = visual.family.supportedFingerCounts
         let directions = visual.family.supportedDirections(forFingerCount: visual.fingerCount)
@@ -212,7 +236,7 @@ struct AutomationInspectorView: View {
                                     fingerCount: visual.fingerCount,
                                     direction: visual.direction
                                 )
-                                automation.trigger = .gesture(gesture: updated)
+                                automation.trigger = .gesture(gesture: updated, modifiers: modifiers)
                             } label: {
                                 Text(family.displayName)
                                     .font(.caption.weight(isSelected ? .semibold : .medium))
@@ -249,7 +273,7 @@ struct AutomationInspectorView: View {
                                         fingerCount: count,
                                         direction: visual.direction
                                     )
-                                    automation.trigger = .gesture(gesture: updated)
+                                    automation.trigger = .gesture(gesture: updated, modifiers: modifiers)
                                 } label: {
                                     Text("\(count)")
                                         .font(.system(size: 13, weight: .semibold))
@@ -280,7 +304,7 @@ struct AutomationInspectorView: View {
                                             fingerCount: visual.fingerCount,
                                             direction: direction
                                         )
-                                        automation.trigger = .gesture(gesture: updated)
+                                        automation.trigger = .gesture(gesture: updated, modifiers: modifiers)
                                     } label: {
                                         Text(direction.symbol)
                                             .font(.system(size: 13, weight: .semibold))
@@ -297,6 +321,12 @@ struct AutomationInspectorView: View {
                             }
                         }
                     }
+                }
+
+                Divider()
+
+                trackpadModifierPickerRow(modifiers: modifiers) { updatedModifiers in
+                    automation.trigger = .gesture(gesture: gesture, modifiers: updatedModifiers)
                 }
             }
             .padding(14)
@@ -335,14 +365,94 @@ struct AutomationInspectorView: View {
         }
     }
 
-    private func cornerTriggerContent(corner: TrackpadCorner, action: TrackpadCornerAction) -> some View {
+    private func cornerTriggerContent(
+        corner: TrackpadCorner,
+        action: TrackpadCornerAction,
+        modifiers: KeyModifiers
+    ) -> some View {
         let binding = Binding<TrackpadGestureKind>(
             get: { action == .tap ? corner.tapGesture : corner.clickGesture },
             set: { newGesture in
-                automation.trigger = .fromTrackpadGesture(newGesture)
+                automation.trigger = .fromTrackpadGesture(newGesture, modifiers: modifiers)
             }
         )
-        return MiniTrackpadCornerPickerView(gesture: binding)
+        return VStack(alignment: .leading, spacing: 12) {
+            MiniTrackpadCornerPickerView(gesture: binding)
+
+            trackpadModifierPickerRow(modifiers: modifiers) { updatedModifiers in
+                automation.trigger = .corner(corner: corner, action: action, modifiers: updatedModifiers)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(.primary.opacity(0.1), lineWidth: 1)
+            )
+        }
+    }
+
+    private func trackpadModifierPickerRow(
+        modifiers: KeyModifiers,
+        onChange: @escaping (KeyModifiers) -> Void
+    ) -> some View {
+        let options: [(symbol: String, name: String, flag: KeyModifiers)] = [
+            ("⌃", "Control", .control),
+            ("⌥", "Option", .option),
+            ("⇧", "Shift", .shift),
+            ("⌘", "Command", .command)
+        ]
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Modificador opcional (mantener pulsado)")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+
+                if !modifiers.isEmpty {
+                    Button("Quitar") {
+                        onChange([])
+                    }
+                    .font(.caption2.weight(.medium))
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.accentColor)
+                }
+            }
+
+            HStack(spacing: 6) {
+                ForEach(options, id: \.symbol) { option in
+                    let isSelected = modifiers.contains(option.flag)
+                    Button {
+                        var next = modifiers
+                        if isSelected {
+                            next.remove(option.flag)
+                        } else {
+                            next.insert(option.flag)
+                        }
+                        onChange(next)
+                    } label: {
+                        Text(option.symbol)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(isSelected ? .white : .primary)
+                            .frame(width: 34, height: 28)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.06))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .help(option.name)
+                }
+
+                Spacer()
+
+                Text(modifiers.isEmpty ? "Sin modificador" : modifiers.displaySymbols)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(modifiers.isEmpty ? .tertiary : .secondary)
+            }
+        }
     }
 
     // MARK: - Se aplica en
@@ -394,7 +504,76 @@ struct AutomationInspectorView: View {
                 )
             }
             .menuStyle(.borderlessButton)
+
+            if case .allApps = automation.appScope {
+                excludedAppsSection
+            }
         }
+    }
+
+    private var excludedAppsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Excepto en estas apps")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+
+                Button {
+                    isShowingExcludeAppSheet = true
+                } label: {
+                    Label("Excluir app…", systemImage: "plus")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if automation.excludedApps.isEmpty {
+                Text("Se dispara en cualquier app activa.")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(automation.excludedApps) { excluded in
+                        HStack(spacing: 8) {
+                            AtlasAppScopeIcon(
+                                appScope: .specificApp(
+                                    bundleIdentifier: excluded.bundleIdentifier,
+                                    appName: excluded.appName
+                                ),
+                                size: 16
+                            )
+
+                            Text(excluded.appName)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.primary)
+
+                            Spacer()
+
+                            Button {
+                                automation.excludedApps.removeAll { $0.bundleIdentifier == excluded.bundleIdentifier }
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Quitar exclusión")
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(.background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(.primary.opacity(0.09), lineWidth: 1)
+                        )
+                    }
+                }
+            }
+        }
+        .padding(.top, 4)
     }
 
     private var knownSpecificApps: [AppScope] {
@@ -510,6 +689,18 @@ struct AutomationInspectorView: View {
                         }
 
                         stepCard(step: step, index: index)
+                            .onDrag {
+                                draggedStepId = step.id
+                                return NSItemProvider(object: step.id.uuidString as NSString)
+                            }
+                            .onDrop(
+                                of: [.text],
+                                delegate: StepReorderDropDelegate(
+                                    targetStepId: step.id,
+                                    steps: $automation.steps,
+                                    draggedStepId: $draggedStepId
+                                )
+                            )
                     }
                 }
             }
@@ -537,9 +728,17 @@ struct AutomationInspectorView: View {
 
     private func stepCard(step: SequenceStep, index: Int) -> some View {
         let isExpanded = expandedStepIds.contains(step.id)
+        let isBeingDragged = draggedStepId == step.id
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
+                if automation.steps.count > 1 {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .help("Arrastra para reordenar")
+                }
+
                 Text("\(index + 1)")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)
@@ -601,8 +800,12 @@ struct AutomationInspectorView: View {
         .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(.primary.opacity(0.1), lineWidth: 1)
+                .strokeBorder(
+                    isBeingDragged ? Color.accentColor.opacity(0.55) : .primary.opacity(0.1),
+                    lineWidth: isBeingDragged ? 1.5 : 1
+                )
         )
+        .opacity(isBeingDragged ? 0.5 : 1.0)
     }
 
     @ViewBuilder
@@ -866,5 +1069,41 @@ struct AtlasAppScopeIcon: View {
             return NSWorkspace.shared.icon(forFile: appUrl.path)
         }
         return nil
+    }
+}
+
+/// Delegado de arrastrar y soltar para reordenar pasos en vivo dentro del inspector.
+private struct StepReorderDropDelegate: DropDelegate {
+    let targetStepId: UUID
+    @Binding var steps: [SequenceStep]
+    @Binding var draggedStepId: UUID?
+
+    func dropEntered(info: DropInfo) {
+        guard let draggedId = draggedStepId,
+              draggedId != targetStepId,
+              let fromIndex = steps.firstIndex(where: { $0.id == draggedId }),
+              let toIndex = steps.firstIndex(where: { $0.id == targetStepId }) else {
+            return
+        }
+
+        withAnimation(.snappy(duration: 0.2)) {
+            steps.move(
+                fromOffsets: IndexSet(integer: fromIndex),
+                toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex
+            )
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggedStepId = nil
+        return true
+    }
+
+    func dropExited(info: DropInfo) {
+        // Se mantiene `draggedStepId` mientras el usuario sigue arrastrando entre tarjetas
     }
 }

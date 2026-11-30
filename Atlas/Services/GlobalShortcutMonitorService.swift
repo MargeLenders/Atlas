@@ -8,9 +8,14 @@ import OSLog
 final class GlobalShortcutMonitorService {
     private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "GlobalShortcutMonitor")
 
+    private struct RegisteredShortcutEntry {
+        let sequence: ShortcutSequence
+        let excludedBundleIdentifiers: Set<String>
+    }
+
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
-    private var activeSequences: [ShortcutSequence] = []
+    private var activeEntries: [RegisteredShortcutEntry] = []
     private var onTrigger: ((ShortcutSequence) -> Void)?
     private var shouldSwallowNextLeftMouseUp = false
 
@@ -20,19 +25,23 @@ final class GlobalShortcutMonitorService {
     private(set) var isRunning = false
 
     func updateAutomations(_ automations: [AtlasAutomation]) {
-        activeSequences = automations.compactMap { automation in
+        activeEntries = automations.compactMap { automation in
             guard automation.isEnabled,
                   let keyCombo = automation.trigger.keyCombo,
                   !automation.steps.isEmpty else {
                 return nil
             }
-            return ShortcutSequence(
+            let sequence = ShortcutSequence(
                 id: automation.id,
                 name: automation.name,
                 appScope: automation.appScope,
                 trigger: keyCombo,
                 isEnabled: automation.isEnabled,
                 steps: automation.steps
+            )
+            return RegisteredShortcutEntry(
+                sequence: sequence,
+                excludedBundleIdentifiers: Set(automation.excludedApps.map(\.bundleIdentifier))
             )
         }
     }
@@ -51,7 +60,9 @@ final class GlobalShortcutMonitorService {
     }
 
     func updateSequences(_ sequences: [ShortcutSequence]) {
-        activeSequences = sequences.filter { $0.isEnabled && $0.trigger != nil && !$0.steps.isEmpty }
+        activeEntries = sequences
+            .filter { $0.isEnabled && $0.trigger != nil && !$0.steps.isEmpty }
+            .map { RegisteredShortcutEntry(sequence: $0, excludedBundleIdentifiers: []) }
     }
 
     @discardableResult
@@ -155,7 +166,7 @@ final class GlobalShortcutMonitorService {
         if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
             return Unmanaged.passUnretained(event)
         }
-        if !isKeyboardShortcutsEnabled || isPausedForRecording || activeSequences.isEmpty {
+        if !isKeyboardShortcutsEnabled || isPausedForRecording || activeEntries.isEmpty {
             return Unmanaged.passUnretained(event)
         }
 
@@ -165,24 +176,27 @@ final class GlobalShortcutMonitorService {
 
         let frontmostBundleId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
 
-        // Prioridad: coincidencia exacta con la app en primer plano; luego secuencias de "Todas las apps"
-        let matchedSequence =
-            activeSequences.first { sequence in
-                guard sequence.trigger == pressedCombo else { return false }
-                if case .specificApp(let bundleId, _) = sequence.appScope {
+        // Prioridad: coincidencia exacta con la app en primer plano; luego secuencias de "Todas las apps" no excluidas
+        let matchedEntry =
+            activeEntries.first { entry in
+                guard entry.sequence.trigger == pressedCombo else { return false }
+                if case .specificApp(let bundleId, _) = entry.sequence.appScope {
                     return bundleId == frontmostBundleId
                 }
                 return false
             }
-            ?? activeSequences.first { sequence in
-                guard sequence.trigger == pressedCombo else { return false }
-                if case .allApps = sequence.appScope {
+            ?? activeEntries.first { entry in
+                guard entry.sequence.trigger == pressedCombo else { return false }
+                if case .allApps = entry.sequence.appScope {
+                    if let frontmostBundleId, entry.excludedBundleIdentifiers.contains(frontmostBundleId) {
+                        return false
+                    }
                     return true
                 }
                 return false
             }
 
-        guard let matchedSequence else {
+        guard let matchedSequence = matchedEntry?.sequence else {
             return Unmanaged.passUnretained(event)
         }
 

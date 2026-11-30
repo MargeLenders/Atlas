@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import Observation
 import ServiceManagement
 import SwiftUI
@@ -70,6 +71,7 @@ final class AtlasMenuBarController {
     let automationStore: AutomationStore
     private let shortcutSequenceRunner = ShortcutSequenceRunnerService()
     private let globalShortcutMonitor = GlobalShortcutMonitorService()
+    private let hapticFeedbackService = HapticFeedbackService()
     private let feedbackHudController = SequenceFeedbackHudController()
     private let settingsWindowController = ShortcutSequencesWindowController()
     private var wakeObserver: NSObjectProtocol?
@@ -186,6 +188,11 @@ final class AtlasMenuBarController {
         }
     }
 
+    func testHapticFeedback(style: HapticFeedbackStyle? = nil) {
+        let targetStyle = style ?? automationStore.executionSettings.trackpadHapticStyle
+        hapticFeedbackService.perform(style: targetStyle)
+    }
+
     func testAutomation(_ automation: AtlasAutomation) {
         runAutomation(automation, activateTargetApp: true, showSuccessFeedback: true)
     }
@@ -274,6 +281,10 @@ final class AtlasMenuBarController {
         }
     }
 
+    private func currentKeyboardModifiers() -> KeyModifiers {
+        KeyModifiers(cgEventFlags: CGEventSource.flagsState(.combinedSessionState))
+    }
+
     private func handleDetectedTrackpadGesture(_ gesture: TrackpadGestureKind) async {
         lastDetectedGesture = gesture
         lastDetectedGestureSequenceNumber += 1
@@ -281,13 +292,16 @@ final class AtlasMenuBarController {
         guard isAtlasActive else { return }
 
         let frontmostBundleId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let activeModifiers = currentKeyboardModifiers()
         guard let matchedAutomation = automationStore.matchingAutomation(
             for: gesture,
+            modifiers: activeModifiers,
             frontmostBundleIdentifier: frontmostBundleId
         ) else {
             return
         }
 
+        hapticFeedbackService.perform(style: automationStore.executionSettings.trackpadHapticStyle)
         runAutomation(matchedAutomation, activateTargetApp: false, showSuccessFeedback: false)
     }
 
@@ -299,8 +313,10 @@ final class AtlasMenuBarController {
 
         let clickGesture = corner.clickGesture
         let frontmostBundleId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let activeModifiers = currentKeyboardModifiers()
         guard automationStore.matchingAutomation(
             for: clickGesture,
+            modifiers: activeModifiers,
             frontmostBundleIdentifier: frontmostBundleId
         ) != nil else {
             return false

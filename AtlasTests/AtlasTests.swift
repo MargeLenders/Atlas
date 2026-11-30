@@ -248,4 +248,224 @@ struct AtlasAutomationTests {
         #expect(TrackpadGestureKind.tipTapTwoFingersRight.macOSSystemConflictWarning == nil)
         #expect(TrackpadGestureKind.cornerClickTopRight.macOSSystemConflictWarning == nil)
     }
+
+    // MARK: - 5. Compatibilidad JSON v3 -> V2 y ajustes hápticos
+
+    @Test("Decodificar un respaldo v3 antiguo sin campos de V2 aplica valores por defecto seguros")
+    func backwardCompatibilityWithV3Json() throws {
+        let oldV3Json = """
+        {
+          "version": 3,
+          "exportedAt": "2026-11-28T12:00:00Z",
+          "isAtlasActive": true,
+          "executionSettings": {
+            "minimumInterStepDelayMs": 160,
+            "menuWaitTimeoutSeconds": 4,
+            "stopOnFirstFailure": true
+          },
+          "automations": [
+            {
+              "id": "11111111-1111-1111-1111-111111111111",
+              "name": "Mission Control antiguo",
+              "appScope": { "allApps": {} },
+              "trigger": { "gesture": { "gesture": "fourFingerSwipeUp" } },
+              "isEnabled": true,
+              "steps": [
+                {
+                  "id": "22222222-2222-2222-2222-222222222222",
+                  "kind": { "systemAction": { "action": "missionControl" } },
+                  "continueOnFailure": false
+                }
+              ]
+            },
+            {
+              "id": "33333333-3333-3333-3333-333333333333",
+              "name": "Esquina antigua",
+              "appScope": { "allApps": {} },
+              "trigger": { "corner": { "corner": "topLeft", "action": "tap" } },
+              "isEnabled": true,
+              "steps": []
+            }
+          ]
+        }
+        """
+
+        let store = AutomationStore(isPreview: true)
+        let decoded = try store.decodeBackupData(Data(oldV3Json.utf8))
+
+        #expect(decoded.executionSettings.minimumInterStepDelayMs == 160)
+        #expect(decoded.executionSettings.trackpadHapticStyle == .subtle)
+        #expect(decoded.automations.count == 2)
+
+        let first = decoded.automations[0]
+        #expect(first.trigger == .gesture(gesture: .fourFingerSwipeUp, modifiers: []))
+        #expect(first.excludedApps.isEmpty)
+
+        let second = decoded.automations[1]
+        #expect(second.trigger == .corner(corner: .topLeft, action: .tap, modifiers: []))
+        #expect(second.excludedApps.isEmpty)
+    }
+
+    @Test("Exportar y restaurar respaldo V2 conserva modificadores, apps excluidas y háptica")
+    func v2BackupRoundTrip() throws {
+        let automation = AtlasAutomation(
+            name: "Gesto con modificador",
+            appScope: .allApps,
+            excludedApps: [
+                ExcludedApp(bundleIdentifier: "com.apple.Safari", appName: "Safari")
+            ],
+            trigger: .gesture(gesture: .fourFingerSwipeUp, modifiers: [.command, .option]),
+            isEnabled: true,
+            steps: [SequenceStep(kind: .systemAction(action: .showDesktop))]
+        )
+
+        let store = AutomationStore(isPreview: true, previewAutomations: [automation])
+        store.executionSettings = SequenceExecutionSettings(
+            minimumInterStepDelayMs: 120,
+            menuWaitTimeoutSeconds: 2,
+            stopOnFirstFailure: true,
+            trackpadHapticStyle: .firm
+        )
+
+        let data = try store.exportBackupData(isAtlasActive: true)
+        let decoded = try store.decodeBackupData(data)
+
+        #expect(decoded.executionSettings.trackpadHapticStyle == .firm)
+        #expect(decoded.automations.first?.trigger == .gesture(gesture: .fourFingerSwipeUp, modifiers: [.command, .option]))
+        #expect(decoded.automations.first?.excludedApps.map(\.bundleIdentifier) == ["com.apple.Safari"])
+    }
+
+    // MARK: - 6. Modificador + Gesto / Esquina
+
+    @Test("Gestos con modificadores distintos coinciden exactamente, no chocan y limpian el aviso de macOS")
+    func gestureModifiersMatchingAndConflicts() {
+        let plainRule = AtlasAutomation(
+            name: "Swipe normal",
+            appScope: .allApps,
+            trigger: .gesture(gesture: .fourFingerSwipeUp, modifiers: []),
+            isEnabled: true,
+            steps: [SequenceStep(kind: .systemAction(action: .missionControl))]
+        )
+        let commandRule = AtlasAutomation(
+            name: "Swipe con Command",
+            appScope: .allApps,
+            trigger: .gesture(gesture: .fourFingerSwipeUp, modifiers: [.command]),
+            isEnabled: true,
+            steps: [SequenceStep(kind: .systemAction(action: .showDesktop))]
+        )
+        let cornerWithOption = AutomationTrigger.corner(corner: .topLeft, action: .tap, modifiers: [.option])
+
+        let store = AutomationStore(isPreview: true, previewAutomations: [plainRule, commandRule])
+
+        // Coincidencia exacta según modificadores activos
+        #expect(store.matchingAutomation(for: .fourFingerSwipeUp, modifiers: [], frontmostBundleIdentifier: "com.apple.finder")?.id == plainRule.id)
+        #expect(store.matchingAutomation(for: .fourFingerSwipeUp, modifiers: [.command], frontmostBundleIdentifier: "com.apple.finder")?.id == commandRule.id)
+        #expect(store.matchingAutomation(for: .fourFingerSwipeUp, modifiers: [.option], frontmostBundleIdentifier: "com.apple.finder") == nil)
+
+        // Sin conflicto entre modificadores distintos
+        #expect(store.conflictingAutomation(for: plainRule) == nil)
+        #expect(store.conflictingAutomation(for: commandRule) == nil)
+
+        // Aviso nativo de macOS solo cuando no hay modificador
+        #expect(plainRule.trigger.macOSSystemConflictWarning != nil)
+        #expect(commandRule.trigger.macOSSystemConflictWarning == nil)
+
+        // Formato visual de badges con modificadores
+        #expect(commandRule.trigger.badgeText == "⌘ 4 dedos ↑")
+        #expect(cornerWithOption.badgeText == "⌥ Tap ↖")
+    }
+
+    // MARK: - 7. Apps excluidas en reglas globales
+
+    @Test("Las apps excluidas en Todas las apps se ignoran al disparar y evitan falsos conflictos")
+    func excludedAppsInGlobalRules() {
+        let safariBundleId = "com.apple.Safari"
+        let outlookBundleId = "com.microsoft.Outlook"
+
+        let globalExcludingSafari = AtlasAutomation(
+            name: "Global excepto Safari",
+            appScope: .allApps,
+            excludedApps: [ExcludedApp(bundleIdentifier: safariBundleId, appName: "Safari")],
+            trigger: .gesture(gesture: .threeFingerTap),
+            isEnabled: true,
+            steps: [SequenceStep(kind: .systemAction(action: .mediaPlayPause))]
+        )
+        let safariSpecific = AtlasAutomation(
+            name: "Safari 3 dedos",
+            appScope: .specificApp(bundleIdentifier: safariBundleId, appName: "Safari"),
+            trigger: .gesture(gesture: .threeFingerTap),
+            isEnabled: true,
+            steps: [SequenceStep(kind: .systemAction(action: .showDesktop))]
+        )
+        let outlookSpecific = AtlasAutomation(
+            name: "Outlook 3 dedos",
+            appScope: .specificApp(bundleIdentifier: outlookBundleId, appName: "Outlook"),
+            trigger: .gesture(gesture: .threeFingerTap),
+            isEnabled: true,
+            steps: [SequenceStep(kind: .systemAction(action: .appExpose))]
+        )
+
+        // Solo regla global: se ignora en Safari, funciona en Finder
+        let globalOnlyStore = AutomationStore(isPreview: true, previewAutomations: [globalExcludingSafari])
+        #expect(globalOnlyStore.matchingAutomation(for: .threeFingerTap, frontmostBundleIdentifier: safariBundleId) == nil)
+        #expect(globalOnlyStore.matchingAutomation(for: .threeFingerTap, frontmostBundleIdentifier: "com.apple.finder")?.id == globalExcludingSafari.id)
+
+        // Global (excluye Safari) + regla de Safari -> SIN conflicto
+        let nonConflictingStore = AutomationStore(isPreview: true, previewAutomations: [globalExcludingSafari, safariSpecific])
+        #expect(nonConflictingStore.conflictingAutomation(for: globalExcludingSafari) == nil)
+        #expect(nonConflictingStore.conflictingAutomation(for: safariSpecific) == nil)
+
+        // Global (no excluye Outlook) + regla de Outlook -> SÍ hay conflicto
+        let conflictingStore = AutomationStore(isPreview: true, previewAutomations: [globalExcludingSafari, outlookSpecific])
+        #expect(conflictingStore.conflictingAutomation(for: outlookSpecific)?.id == globalExcludingSafari.id)
+    }
+
+    // MARK: - 8. Plantillas base y duplicado mejorado
+
+    @Test("Todas las plantillas base son ejecutables y generan identificadores únicos")
+    func templatesCatalogIntegrity() {
+        #expect(!AutomationTemplate.catalog.isEmpty)
+
+        for template in AutomationTemplate.catalog {
+            let first = template.makeAutomation()
+            let second = template.makeAutomation()
+
+            #expect(first.isRunnable)
+            #expect(!first.name.isEmpty)
+            #expect(first.id != second.id)
+            if let firstStepId = first.steps.first?.id, let secondStepId = second.steps.first?.id {
+                #expect(firstStepId != secondStepId)
+            }
+        }
+    }
+
+    @Test("Duplicar en la misma app y duplicar en otra app crean copias independientes")
+    func duplicateSameAppAndTargetApp() {
+        let original = AtlasAutomation(
+            name: "Cerrar pestaña",
+            appScope: .specificApp(bundleIdentifier: "com.apple.Safari", appName: "Safari"),
+            trigger: .keyboard(keyCombo: KeyCombo(keyCode: 13, modifiers: [.command])),
+            isEnabled: true,
+            steps: [SequenceStep(kind: .systemAction(action: .showDesktop))]
+        )
+        let store = AutomationStore(isPreview: true, previewAutomations: [original])
+
+        // Duplicado en la misma app: limpia atajo de teclado y añade "(copia)"
+        let sameAppCopy = store.duplicateAutomation(id: original.id)
+        #expect(sameAppCopy != nil)
+        #expect(sameAppCopy?.id != original.id)
+        #expect(sameAppCopy?.name == "Cerrar pestaña (copia)")
+        #expect(sameAppCopy?.trigger == .keyboard(keyCombo: nil))
+        #expect(sameAppCopy?.steps.first?.id != original.steps.first?.id)
+
+        // Duplicado hacia otra app: conserva nombre y disparador, cambia appScope
+        let finderScope = AppScope.specificApp(bundleIdentifier: "com.apple.finder", appName: "Finder")
+        let otherAppCopy = store.duplicateAutomation(id: original.id, targetAppScope: finderScope)
+        #expect(otherAppCopy != nil)
+        #expect(otherAppCopy?.id != original.id)
+        #expect(otherAppCopy?.appScope == finderScope)
+        #expect(otherAppCopy?.name == original.name)
+        #expect(otherAppCopy?.trigger == original.trigger)
+        #expect(otherAppCopy?.steps.first?.id != original.steps.first?.id)
+    }
 }
