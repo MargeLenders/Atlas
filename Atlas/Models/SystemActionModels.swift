@@ -9,6 +9,10 @@ enum SystemActionKind: String, Codable, CaseIterable, Hashable, Sendable, Identi
     case previousSpace
     case nextSpace
     case previousApp
+    case switchApp
+    case switchWindowSameApp
+    case nextTab
+    case previousTab
 
     // Audio, Brillo y Multimedia
     case volumeUp
@@ -30,24 +34,28 @@ enum SystemActionKind: String, Codable, CaseIterable, Hashable, Sendable, Identi
 
     var displayName: String {
         switch self {
-        case .missionControl: return "Mission Control + Mostrar Spaces"
-        case .appExpose: return "Exposé de la app actual (ventanas)"
-        case .showDesktop: return "Mostrar escritorio"
-        case .previousSpace: return "Space izquierdo"
-        case .nextSpace: return "Space derecho"
-        case .previousApp: return "App anterior (salto rápido)"
-        case .volumeUp: return "Subir volumen"
-        case .volumeDown: return "Bajar volumen"
-        case .volumeMute: return "Silenciar volumen (Mute)"
-        case .brightnessUp: return "Subir brillo"
-        case .brightnessDown: return "Bajar brillo"
-        case .mediaPlayPause: return "Play / Pausa"
-        case .mediaNext: return "Pista siguiente"
-        case .mediaPrevious: return "Pista anterior"
-        case .startScreenSaver: return "Iniciar salvapantallas"
-        case .sleepDisplay: return "Pantalla en reposo"
-        case .lockScreen: return "Bloquear pantalla"
-        case .toggleDarkMode: return "Alternar Modo Oscuro / Claro"
+        case .missionControl: return String(localized: "Mission Control + Mostrar Spaces")
+        case .appExpose: return String(localized: "Exposé de la app actual (ventanas)")
+        case .showDesktop: return String(localized: "Mostrar escritorio")
+        case .previousSpace: return String(localized: "Space izquierdo")
+        case .nextSpace: return String(localized: "Space derecho")
+        case .previousApp: return String(localized: "App anterior (salto rápido)")
+        case .switchApp: return String(localized: "Cambiar de app (⌘⇥)")
+        case .switchWindowSameApp: return String(localized: "Cambiar ventana de la misma app (⌘`)")
+        case .nextTab: return String(localized: "Siguiente pestaña (⌃⇥)")
+        case .previousTab: return String(localized: "Pestaña anterior (⌃⇧⇥)")
+        case .volumeUp: return String(localized: "Subir volumen")
+        case .volumeDown: return String(localized: "Bajar volumen")
+        case .volumeMute: return String(localized: "Silenciar volumen (Mute)")
+        case .brightnessUp: return String(localized: "Subir brillo")
+        case .brightnessDown: return String(localized: "Bajar brillo")
+        case .mediaPlayPause: return String(localized: "Play / Pausa")
+        case .mediaNext: return String(localized: "Pista siguiente")
+        case .mediaPrevious: return String(localized: "Pista anterior")
+        case .startScreenSaver: return String(localized: "Iniciar salvapantallas")
+        case .sleepDisplay: return String(localized: "Pantalla en reposo")
+        case .lockScreen: return String(localized: "Bloquear pantalla")
+        case .toggleDarkMode: return String(localized: "Alternar Modo Oscuro / Claro")
         }
     }
 
@@ -59,6 +67,10 @@ enum SystemActionKind: String, Codable, CaseIterable, Hashable, Sendable, Identi
         case .previousSpace: return "arrow.left.square"
         case .nextSpace: return "arrow.right.square"
         case .previousApp: return "arrow.triangle.2.circlepath"
+        case .switchApp: return "app.badge.checkmark"
+        case .switchWindowSameApp: return "macwindow.on.rectangle"
+        case .nextTab: return "arrow.right.to.line"
+        case .previousTab: return "arrow.left.to.line"
         case .volumeUp: return "speaker.wave.3.fill"
         case .volumeDown: return "speaker.wave.1.fill"
         case .volumeMute: return "speaker.slash.fill"
@@ -77,15 +89,26 @@ enum SystemActionKind: String, Codable, CaseIterable, Hashable, Sendable, Identi
     static var groupedCategories: [(title: String, actions: [SystemActionKind])] {
         [
             (
-                "Ventanas y Escritorios",
-                [.missionControl, .appExpose, .showDesktop, .previousSpace, .nextSpace, .previousApp]
+                String(localized: "Ventanas y Escritorios"),
+                [
+                    .missionControl,
+                    .appExpose,
+                    .showDesktop,
+                    .previousSpace,
+                    .nextSpace,
+                    .previousApp,
+                    .switchApp,
+                    .switchWindowSameApp,
+                    .nextTab,
+                    .previousTab
+                ]
             ),
             (
-                "Audio, Brillo y Multimedia",
+                String(localized: "Audio, Brillo y Multimedia"),
                 [.volumeUp, .volumeDown, .volumeMute, .brightnessUp, .brightnessDown, .mediaPlayPause, .mediaNext, .mediaPrevious]
             ),
             (
-                "Sistema y Pantalla",
+                String(localized: "Sistema y Pantalla"),
                 [.startScreenSaver, .sleepDisplay, .lockScreen, .toggleDarkMode]
             )
         ]

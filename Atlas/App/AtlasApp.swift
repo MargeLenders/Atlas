@@ -10,7 +10,14 @@ struct AtlasApp: App {
     @State private var controller = AtlasMenuBarController()
 
     var body: some Scene {
-        MenuBarExtra("Atlas", systemImage: controller.menuBarIconName) {
+        MenuBarExtra(
+            "Atlas",
+            systemImage: controller.menuBarIconName,
+            isInserted: Binding(
+                get: { controller.isMenuBarIconVisible },
+                set: { controller.setMenuBarIconVisible($0) }
+            )
+        ) {
             Text(controller.statusSummary)
 
             Divider()
@@ -22,12 +29,6 @@ struct AtlasApp: App {
 
             Button(controller.isAtlasActive ? "Pausar Atlas" : "Activar Atlas") {
                 controller.toggleAtlasActive()
-            }
-
-            Divider()
-
-            Button("Ejecutar Mission Control + Spaces") {
-                controller.triggerNow()
             }
 
             if !controller.hasAccessibilityPermission {
@@ -48,9 +49,18 @@ struct AtlasApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor static var onReopen: (() -> Void)?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Oculta el ícono del Dock para vivir solo en la barra de menús
         NSApp.setActivationPolicy(.accessory)
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        Task { @MainActor in
+            Self.onReopen?()
+        }
+        return true
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -63,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 final class AtlasMenuBarController {
     private enum PreferenceKey {
         static let atlasActive = "atlas.masterActive"
+        static let menuBarIconVisible = "atlas.menuBarIconVisible"
     }
 
     private let missionControlLauncherService = MissionControlLauncherService()
@@ -77,6 +88,7 @@ final class AtlasMenuBarController {
     private var wakeObserver: NSObjectProtocol?
 
     private(set) var isAtlasActive = true
+    private(set) var isMenuBarIconVisible = true
     private(set) var isTrackpadAvailable = false
     private(set) var hasAccessibilityPermission = false
     private(set) var isLaunchAtLoginEnabled = false
@@ -89,8 +101,12 @@ final class AtlasMenuBarController {
 
     var statusSummary: String {
         let activeCount = automationStore.enabledCount
-        let countLabel = "\(activeCount) \(activeCount == 1 ? "automatización" : "automatizaciones")"
-        return isAtlasActive ? "Atlas activo · \(countLabel)" : "Atlas pausado"
+        let countLabel = activeCount == 1
+            ? String(localized: "1 automatización")
+            : String(localized: "\(activeCount) automatizaciones")
+        return isAtlasActive
+            ? String(localized: "Atlas activo · \(countLabel)")
+            : String(localized: "Atlas pausado")
     }
 
     init(isPreview: Bool = false, previewAutomations: [AtlasAutomation] = []) {
@@ -112,8 +128,14 @@ final class AtlasMenuBarController {
         }
 
         UserDefaults.standard.register(defaults: [
-            PreferenceKey.atlasActive: true
+            PreferenceKey.atlasActive: true,
+            PreferenceKey.menuBarIconVisible: true
         ])
+
+        isMenuBarIconVisible = UserDefaults.standard.bool(forKey: PreferenceKey.menuBarIconVisible)
+        AppDelegate.onReopen = { [weak self] in
+            self?.openSettingsWindow()
+        }
 
         isTrackpadAvailable = trackpadMonitor.isAvailable
         hasAccessibilityPermission = missionControlLauncherService.ensureAccessibilityPermission()
@@ -156,17 +178,22 @@ final class AtlasMenuBarController {
             }
             refreshLaunchAtLoginStatus()
             if enabled && SMAppService.mainApp.status == .requiresApproval {
-                return "Aprueba Atlas en Configuración del Sistema → General → Ítems de inicio."
+                return String(localized: "Aprueba Atlas en Configuración del Sistema → General → Ítems de inicio.")
             }
             return nil
         } catch {
             refreshLaunchAtLoginStatus()
-            return "No se pudo cambiar el inicio automático: \(error.localizedDescription)"
+            return String(localized: "No se pudo cambiar el inicio automático: \(error.localizedDescription)")
         }
     }
 
     func setRecordingShortcut(_ isRecording: Bool) {
         globalShortcutMonitor.isPausedForRecording = isRecording
+    }
+
+    func setMenuBarIconVisible(_ visible: Bool) {
+        UserDefaults.standard.set(visible, forKey: PreferenceKey.menuBarIconVisible)
+        isMenuBarIconVisible = visible
     }
 
     func toggleAtlasActive() {
@@ -301,7 +328,7 @@ final class AtlasMenuBarController {
             return
         }
 
-        hapticFeedbackService.perform(style: automationStore.executionSettings.trackpadHapticStyle)
+        // Háptica desactivada temporalmente hasta revisar su integración con Force Touch
         runAutomation(matchedAutomation, activateTargetApp: false, showSuccessFeedback: false)
     }
 
@@ -349,13 +376,13 @@ final class AtlasMenuBarController {
             case .success:
                 if showSuccessFeedback {
                     self.feedbackHudController.showSuccess(
-                        title: "Automatización completada",
+                        title: String(localized: "Automatización completada"),
                         detail: automation.name
                     )
                 }
             case .failure(let stepNumber, _, let reason):
                 self.feedbackHudController.showError(
-                    title: "\(automation.name) — Paso \(stepNumber)",
+                    title: String(localized: "\(automation.name) — Paso \(stepNumber)"),
                     detail: reason
                 )
             }

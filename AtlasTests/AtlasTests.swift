@@ -370,8 +370,8 @@ struct AtlasAutomationTests {
         #expect(plainRule.trigger.macOSSystemConflictWarning != nil)
         #expect(commandRule.trigger.macOSSystemConflictWarning == nil)
 
-        // Formato visual de badges con modificadores
-        #expect(commandRule.trigger.badgeText == "⌘ 4 dedos ↑")
+        // Formato visual de badges con modificadores (compatible con cualquier idioma del sistema)
+        #expect(commandRule.trigger.badgeText == "⌘ \(TrackpadGestureKind.fourFingerSwipeUp.pillBadgeText)")
         #expect(cornerWithOption.badgeText == "⌥ Tap ↖")
     }
 
@@ -467,5 +467,15 @@ struct AtlasAutomationTests {
         #expect(otherAppCopy?.name == original.name)
         #expect(otherAppCopy?.trigger == original.trigger)
         #expect(otherAppCopy?.steps.first?.id != original.steps.first?.id)
+    }
+
+    @Test("Todas las acciones del sistema están agrupadas y las de navegación existen")
+    func systemActionsCatalogIntegrity() {
+        let groupedActions = SystemActionKind.groupedCategories.flatMap(\.actions)
+        #expect(Set(groupedActions) == Set(SystemActionKind.allCases))
+        #expect(groupedActions.contains(.switchApp))
+        #expect(groupedActions.contains(.switchWindowSameApp))
+        #expect(groupedActions.contains(.nextTab))
+        #expect(groupedActions.contains(.previousTab))
     }
 }

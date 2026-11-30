@@ -11,9 +11,9 @@ enum AutomationTemplateCategory: String, CaseIterable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .windowsAndSpaces: return "Ventanas y Spaces"
-        case .mediaAndSystem: return "Multimedia y sistema"
-        case .tabsAndNavigation: return "Pestañas y navegación"
+        case .windowsAndSpaces: return String(localized: "Ventanas y Spaces")
+        case .mediaAndSystem: return String(localized: "Multimedia y sistema")
+        case .tabsAndNavigation: return String(localized: "Pestañas y navegación")
         }
     }
 
@@ -36,9 +36,17 @@ struct AutomationTemplate: Identifiable, Hashable, Sendable {
     let defaultAppScope: AppScope
     let steps: [SequenceStep]
 
+    var localizedName: String {
+        String(localized: String.LocalizationValue(name))
+    }
+
+    var localizedSubtitle: String {
+        String(localized: String.LocalizationValue(subtitle))
+    }
+
     func makeAutomation(overrideAppScope: AppScope? = nil) -> AtlasAutomation {
         AtlasAutomation(
-            name: name,
+            name: localizedName,
             appScope: overrideAppScope ?? defaultAppScope,
             trigger: trigger,
             isEnabled: true,
