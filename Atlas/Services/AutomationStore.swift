@@ -12,7 +12,7 @@ final class AutomationStore {
         static let stopOnFirstFailure = "atlas.execution.stopOnFirstFailure"
     }
 
-    private let logger = Logger(subsystem: "com.miguel.Atlas", category: "AutomationStore")
+    private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "AutomationStore")
     private let atlasFolderUrl: URL
     private let storageUrl: URL
 

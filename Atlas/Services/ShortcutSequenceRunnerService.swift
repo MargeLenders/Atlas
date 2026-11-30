@@ -17,7 +17,7 @@ enum SequenceExecutionResult: Sendable {
 /// Ejecuta paso a paso una `ShortcutSequence` sobre la app objetivo.
 @MainActor
 final class ShortcutSequenceRunnerService {
-    private let logger = Logger(subsystem: "com.miguel.Atlas", category: "ShortcutSequenceRunner")
+    private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "ShortcutSequenceRunner")
     private let automaticInterStepDelayMs = 140
     private var isRunning = false
 

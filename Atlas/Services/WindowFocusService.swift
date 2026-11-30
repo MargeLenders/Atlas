@@ -2,7 +2,7 @@ import AppKit
 import OSLog
 
 final class WindowFocusService {
-    private let logger = Logger(subsystem: "com.miguel.Atlas", category: "WindowFocus")
+    private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "WindowFocus")
     private let windowFocuser: any WindowFocusing
 
     init(windowFocuser: any WindowFocusing = AccessibilityWindowFocuser()) {

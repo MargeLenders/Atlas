@@ -7,7 +7,7 @@ import OSLog
 /// Ejecuta acciones nativas del sistema (ventanas, audio, brillo, multimedia, pantalla y apps).
 @MainActor
 final class SystemActionService {
-    private let logger = Logger(subsystem: "com.miguel.Atlas", category: "SystemActionService")
+    private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "SystemActionService")
     private let missionControlLauncherService: MissionControlLauncherService
     private let missionControlUrl = URL(fileURLWithPath: "/System/Applications/Mission Control.app")
     private let screenSaverUrl = URL(fileURLWithPath: "/System/Library/CoreServices/ScreenSaverEngine.app")

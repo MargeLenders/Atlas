@@ -105,7 +105,7 @@ nonisolated private final class MultitouchGestureProcessor: @unchecked Sendable 
 
     private var lastTapRecord: LastTapRecord?
     private var pendingSingleTapWorkItem: DispatchWorkItem?
-    private let tapDelayQueue = DispatchQueue(label: "com.miguel.Atlas.multitouch.tapDelay")
+    private let tapDelayQueue = DispatchQueue(label: "com.jadeOsprey.Atlas.multitouch.tapDelay")
 
     private var lastTriggerTime: TimeInterval = 0
 
@@ -561,7 +561,7 @@ private let multitouchContactCallback: MTContactCallbackFunction = { _, touchesP
 /// TipTap y esquinas) usando `MultitouchSupport.framework` cargado dinámicamente.
 /// Si el framework o algún símbolo no existe, falla de forma segura sin crashear.
 final class MultitouchFourFingerSwipeMonitor: TrackpadGestureMonitoring {
-    private let logger = Logger(subsystem: "com.miguel.Atlas", category: "TrackpadMonitor")
+    private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "TrackpadMonitor")
     private let frameworkPath = "/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport"
 
     private var frameworkHandle: UnsafeMutableRawPointer?

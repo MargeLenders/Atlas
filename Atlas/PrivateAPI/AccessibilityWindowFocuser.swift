@@ -10,7 +10,7 @@ import OSLog
 final class AccessibilityWindowFocuser: WindowFocusing, @unchecked Sendable {
     private typealias AxUiElementGetWindowFunction = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
 
-    private let logger = Logger(subsystem: "com.miguel.Atlas", category: "PrivateAPI.WindowFocus")
+    private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "PrivateAPI.WindowFocus")
     private let appServicesHandle: UnsafeMutableRawPointer?
     private let axUiElementGetWindowFn: AxUiElementGetWindowFunction?
 

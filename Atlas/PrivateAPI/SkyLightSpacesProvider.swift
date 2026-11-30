@@ -13,7 +13,7 @@ final class SkyLightSpacesProvider: SpacesProviding, @unchecked Sendable {
     private typealias MoveWindowsToManagedSpaceFunction = @convention(c) (Int32, CFArray, Int) -> Void
     private typealias ModifyWindowsSpacesFunction = @convention(c) (Int32, CFArray, CFArray) -> Void
 
-    private let logger = Logger(subsystem: "com.miguel.Atlas", category: "PrivateAPI.Spaces")
+    private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "PrivateAPI.Spaces")
     private let allSpacesMask: Int32 = 0x7
 
     private let skyLightHandle: UnsafeMutableRawPointer?

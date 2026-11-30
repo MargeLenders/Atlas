@@ -5,7 +5,7 @@ import ScreenCaptureKit
 
 @Observable
 final class WindowDiscoveryService {
-    private let logger = Logger(subsystem: "com.miguel.Atlas", category: "WindowDiscovery")
+    private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "WindowDiscovery")
     private let thumbnailService = WindowThumbnailService()
     private let spacesProvider: any SpacesProviding
 

@@ -5,7 +5,7 @@ import OSLog
 
 /// Lee en vivo la jerarquía de la barra de menús de cualquier app abierta mediante Accesibilidad.
 struct AppMenuInspectorService: Sendable {
-    private let logger = Logger(subsystem: "com.miguel.Atlas", category: "AppMenuInspector")
+    private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "AppMenuInspector")
     private let maxDepth = 5
     private let maxItems = 2000
 

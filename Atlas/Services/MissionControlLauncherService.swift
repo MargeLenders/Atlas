@@ -10,7 +10,7 @@ import OSLog
 /// 4. Restaura el ratón a su posición anterior.
 @MainActor
 final class MissionControlLauncherService {
-    private let logger = Logger(subsystem: "com.miguel.Atlas", category: "MissionControlLauncher")
+    private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "MissionControlLauncher")
     private let missionControlUrl = URL(fileURLWithPath: "/System/Applications/Mission Control.app")
     private var isRunningSequence = false
 

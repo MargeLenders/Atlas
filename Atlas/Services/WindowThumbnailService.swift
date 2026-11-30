@@ -4,7 +4,7 @@ import OSLog
 import ScreenCaptureKit
 
 struct WindowThumbnailService {
-    private let logger = Logger(subsystem: "com.miguel.Atlas", category: "WindowThumbnail")
+    private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "WindowThumbnail")
     private let maxThumbnailWidth: CGFloat = 1100
     private let maxThumbnailHeight: CGFloat = 760
 

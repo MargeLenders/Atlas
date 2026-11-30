@@ -6,7 +6,7 @@ import OSLog
 /// Intercepta atajos de teclado globales vía CGEventTap y dispara la secuencia que coincida con la app activa.
 @MainActor
 final class GlobalShortcutMonitorService {
-    private let logger = Logger(subsystem: "com.miguel.Atlas", category: "GlobalShortcutMonitor")
+    private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "GlobalShortcutMonitor")
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?

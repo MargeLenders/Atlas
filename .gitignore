@@ -18,3 +18,6 @@ DerivedData/
 *.dSYM.zip
 *.dSYM
 build/
+
+# Notas personales locales
+GEMINI.md

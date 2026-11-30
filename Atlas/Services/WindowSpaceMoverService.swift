@@ -4,7 +4,7 @@ import CoreGraphics
 import OSLog
 
 final class WindowSpaceMoverService {
-    private let logger = Logger(subsystem: "com.miguel.Atlas", category: "WindowSpaceMover")
+    private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "WindowSpaceMover")
     private let windowFocusService: WindowFocusService
 
     init(windowFocusService: WindowFocusService) {
