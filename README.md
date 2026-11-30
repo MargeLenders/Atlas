@@ -103,3 +103,33 @@ Before restoring an external JSON backup, Atlas automatically saves a timestampe
 ```text
 ~/Library/Application Support/Atlas/Backups/
 ```
+
+---
+
+## ☕ Support the Project
+
+If Atlas saves you time every day on macOS and you'd like to support future updates and maintenance, consider buying me a coffee!
+
+<p align="center">
+  <a href="https://www.buymeacoffee.com/margelenders" target="_blank">
+    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="50" width="210">
+  </a>
+</p>
+
+---
+
+## ⚠️ Disclaimers
+
+- **Personal open-source project:** Atlas is built for personal productivity on macOS and shared openly "as is", without warranties of any kind.
+- **Private macOS framework usage:** Multitouch trackpad gesture detection relies on Apple's private `MultitouchSupport.framework`, dynamically loaded and isolated inside `Atlas/PrivateAPI/` so Atlas degrades gracefully without crashing if macOS changes internal APIs in future updates.
+- **No sandbox & Accessibility permission:** Atlas runs without the App Sandbox and requires macOS Accessibility permission solely to read live menu items, intercept global shortcuts, and send synthetic keystrokes locally.
+- **Privacy:** Atlas is 100% offline. It collects zero telemetry, analytics, or personal data.
+- **Gatekeeper / Code signing:** Prebuilt GitHub Releases are not Apple-notarized. On first launch, macOS may ask you to allow the app in *System Settings → Privacy & Security* (or right-click → *Open*).
+- **Trademarks:** macOS, Apple Silicon, Mission Control, and Xcode are trademarks of Apple Inc. Atlas is an independent project and is not affiliated with or endorsed by Apple Inc.
+
+---
+
+## 📄 License
+
+Distributed under the **MIT License**. See [LICENSE](LICENSE) for full details.
+
