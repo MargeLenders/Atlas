@@ -44,6 +44,14 @@ Configure launch at login, menu bar icon visibility, sequence execution delays, 
 
 ## Installation
 
+### Homebrew (Recommended)
+
+```bash
+brew install --cask MargeLenders/tap/atlas
+```
+
+### Manual Download
+
 1. Download the latest `Atlas-v2.0.0.zip` from [GitHub Releases](https://github.com/MargeLenders/Atlas/releases).
 2. Unzip and drag `Atlas.app` into `/Applications`.
 3. Open **Atlas** and grant **Accessibility** permission in *System Settings → Privacy & Security → Accessibility*.
