@@ -10,17 +10,17 @@ enum AutomationTriggerCategory: String, Codable, CaseIterable, Identifiable, Sen
 
     var tabTitle: String {
         switch self {
-        case .keyboard: return "Teclado"
-        case .gesture: return "Gesto"
-        case .corner: return "Esquina"
+        case .keyboard: return String(localized: "Teclado")
+        case .gesture: return String(localized: "Gesto")
+        case .corner: return String(localized: "Esquina")
         }
     }
 
     var sidebarTitle: String {
         switch self {
-        case .keyboard: return "Atajos de teclado"
-        case .gesture: return "Gestos de trackpad"
-        case .corner: return "Esquinas"
+        case .keyboard: return String(localized: "Atajos de teclado")
+        case .gesture: return String(localized: "Gestos de trackpad")
+        case .corner: return String(localized: "Esquinas")
         }
     }
 
@@ -60,11 +60,11 @@ enum GestureVisualFamily: String, CaseIterable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .swipe: return "Swipe"
-        case .tap: return "Tap"
-        case .doubleTap: return "Doble Tap"
-        case .tipTap: return "TipTap"
-        case .pinch: return "Pinch"
+        case .swipe: return String(localized: "Swipe")
+        case .tap: return String(localized: "Tap")
+        case .doubleTap: return String(localized: "Doble Tap")
+        case .tipTap: return String(localized: "TipTap")
+        case .pinch: return String(localized: "Pinch")
         }
     }
 
@@ -109,8 +109,8 @@ enum GestureVisualDirection: String, CaseIterable, Identifiable, Sendable {
         case .down: return "↓"
         case .left: return "←"
         case .right: return "→"
-        case .pinchIn: return "Cerrar"
-        case .pinchOut: return "Abrir"
+        case .pinchIn: return String(localized: "Cerrar")
+        case .pinchOut: return String(localized: "Abrir")
         }
     }
 }
@@ -216,29 +216,29 @@ extension TrackpadGestureKind {
 
     var pillBadgeText: String {
         switch self {
-        case .fourFingerSwipeUp: return "4 dedos ↑"
-        case .fourFingerSwipeDown: return "4 dedos ↓"
-        case .fourFingerSwipeLeft: return "4 dedos ←"
-        case .fourFingerSwipeRight: return "4 dedos →"
-        case .threeFingerSwipeUp: return "3 dedos ↑"
-        case .threeFingerSwipeDown: return "3 dedos ↓"
-        case .threeFingerSwipeLeft: return "3 dedos ←"
-        case .threeFingerSwipeRight: return "3 dedos →"
-        case .fiveFingerSwipeLeft: return "5 dedos ←"
-        case .fiveFingerSwipeRight: return "5 dedos →"
-        case .fiveFingerPinchIn: return "Pinch 5 cerrar"
-        case .fiveFingerPinchOut: return "Pinch 5 abrir"
-        case .threeFingerTap: return "Tap 3 dedos"
-        case .fourFingerTap: return "Tap 4 dedos"
-        case .fiveFingerTap: return "Tap 5 dedos"
-        case .twoFingerDoubleTap: return "Doble Tap 2"
-        case .threeFingerDoubleTap: return "Doble Tap 3"
-        case .fourFingerDoubleTap: return "Doble Tap 4"
-        case .fiveFingerDoubleTap: return "Doble Tap 5"
-        case .tipTapOneFingerLeft: return "TipTap 1 ←"
-        case .tipTapOneFingerRight: return "TipTap 1 →"
-        case .tipTapTwoFingersLeft: return "TipTap 2 dedos ←"
-        case .tipTapTwoFingersRight: return "TipTap 2 dedos →"
+        case .fourFingerSwipeUp: return String(localized: "4 dedos ↑")
+        case .fourFingerSwipeDown: return String(localized: "4 dedos ↓")
+        case .fourFingerSwipeLeft: return String(localized: "4 dedos ←")
+        case .fourFingerSwipeRight: return String(localized: "4 dedos →")
+        case .threeFingerSwipeUp: return String(localized: "3 dedos ↑")
+        case .threeFingerSwipeDown: return String(localized: "3 dedos ↓")
+        case .threeFingerSwipeLeft: return String(localized: "3 dedos ←")
+        case .threeFingerSwipeRight: return String(localized: "3 dedos →")
+        case .fiveFingerSwipeLeft: return String(localized: "5 dedos ←")
+        case .fiveFingerSwipeRight: return String(localized: "5 dedos →")
+        case .fiveFingerPinchIn: return String(localized: "Pinch 5 cerrar")
+        case .fiveFingerPinchOut: return String(localized: "Pinch 5 abrir")
+        case .threeFingerTap: return String(localized: "Tap 3 dedos")
+        case .fourFingerTap: return String(localized: "Tap 4 dedos")
+        case .fiveFingerTap: return String(localized: "Tap 5 dedos")
+        case .twoFingerDoubleTap: return String(localized: "Doble Tap 2")
+        case .threeFingerDoubleTap: return String(localized: "Doble Tap 3")
+        case .fourFingerDoubleTap: return String(localized: "Doble Tap 4")
+        case .fiveFingerDoubleTap: return String(localized: "Doble Tap 5")
+        case .tipTapOneFingerLeft: return String(localized: "TipTap 1 ←")
+        case .tipTapOneFingerRight: return String(localized: "TipTap 1 →")
+        case .tipTapTwoFingersLeft: return String(localized: "TipTap 2 dedos ←")
+        case .tipTapTwoFingersRight: return String(localized: "TipTap 2 dedos →")
         case .cornerTapTopLeft: return "Tap ↖"
         case .cornerTapTopRight: return "Tap ↗"
         case .cornerTapBottomLeft: return "Tap ↙"
@@ -254,13 +254,13 @@ extension TrackpadGestureKind {
     var macOSSystemConflictWarning: String? {
         switch self {
         case .fourFingerSwipeUp, .threeFingerSwipeUp:
-            return "El gesto del sistema hacia arriba (Mission Control) puede estar activo y chocar con este."
+            return String(localized: "El gesto del sistema hacia arriba (Mission Control) puede estar activo y chocar con este.")
         case .fourFingerSwipeDown, .threeFingerSwipeDown:
-            return "El gesto del sistema hacia abajo (Exposé de app) puede estar activo y chocar con este."
+            return String(localized: "El gesto del sistema hacia abajo (Exposé de app) puede estar activo y chocar con este.")
         case .fourFingerSwipeLeft, .fourFingerSwipeRight, .threeFingerSwipeLeft, .threeFingerSwipeRight:
-            return "El gesto del sistema para cambiar entre escritorios puede estar activo y chocar con este."
+            return String(localized: "El gesto del sistema para cambiar entre escritorios puede estar activo y chocar con este.")
         case .fiveFingerPinchIn, .fiveFingerPinchOut:
-            return "El gesto de pellizco con 5 dedos del sistema (Launchpad / Escritorio) puede chocar con este."
+            return String(localized: "El gesto de pellizco con 5 dedos del sistema (Launchpad / Escritorio) puede chocar con este.")
         default:
             return nil
         }
@@ -322,7 +322,7 @@ enum AutomationTrigger: Hashable, Sendable {
     var badgeText: String {
         switch self {
         case .keyboard(let keyCombo):
-            return keyCombo?.displayString ?? "Sin atajo"
+            return keyCombo?.displayString ?? String(localized: "Sin atajo")
         case .gesture(let gesture, let modifiers):
             let prefix = modifiers.displaySymbols
             return prefix.isEmpty ? gesture.pillBadgeText : "\(prefix) \(gesture.pillBadgeText)"
@@ -442,9 +442,9 @@ enum HapticFeedbackStyle: String, Codable, CaseIterable, Hashable, Identifiable,
 
     var displayName: String {
         switch self {
-        case .off: return "Desactivada"
-        case .subtle: return "Sutil"
-        case .firm: return "Firme"
+        case .off: return String(localized: "Desactivada")
+        case .subtle: return String(localized: "Sutil")
+        case .firm: return String(localized: "Firme")
         }
     }
 }
@@ -532,9 +532,9 @@ struct AtlasAutomation: Codable, Identifiable, Hashable, Sendable {
 
     var stepsCountLabel: String {
         switch steps.count {
-        case 0: return "Sin pasos"
-        case 1: return "1 paso"
-        default: return "\(steps.count) pasos"
+        case 0: return String(localized: "Sin pasos")
+        case 1: return String(localized: "1 paso")
+        default: return String(localized: "\(steps.count) pasos")
         }
     }
 

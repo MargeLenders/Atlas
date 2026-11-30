@@ -89,8 +89,12 @@ final class AtlasMenuBarController {
 
     var statusSummary: String {
         let activeCount = automationStore.enabledCount
-        let countLabel = "\(activeCount) \(activeCount == 1 ? "automatización" : "automatizaciones")"
-        return isAtlasActive ? "Atlas activo · \(countLabel)" : "Atlas pausado"
+        let countLabel = activeCount == 1
+            ? String(localized: "1 automatización")
+            : String(localized: "\(activeCount) automatizaciones")
+        return isAtlasActive
+            ? String(localized: "Atlas activo · \(countLabel)")
+            : String(localized: "Atlas pausado")
     }
 
     init(isPreview: Bool = false, previewAutomations: [AtlasAutomation] = []) {
@@ -156,12 +160,12 @@ final class AtlasMenuBarController {
             }
             refreshLaunchAtLoginStatus()
             if enabled && SMAppService.mainApp.status == .requiresApproval {
-                return "Aprueba Atlas en Configuración del Sistema → General → Ítems de inicio."
+                return String(localized: "Aprueba Atlas en Configuración del Sistema → General → Ítems de inicio.")
             }
             return nil
         } catch {
             refreshLaunchAtLoginStatus()
-            return "No se pudo cambiar el inicio automático: \(error.localizedDescription)"
+            return String(localized: "No se pudo cambiar el inicio automático: \(error.localizedDescription)")
         }
     }
 
@@ -349,13 +353,13 @@ final class AtlasMenuBarController {
             case .success:
                 if showSuccessFeedback {
                     self.feedbackHudController.showSuccess(
-                        title: "Automatización completada",
+                        title: String(localized: "Automatización completada"),
                         detail: automation.name
                     )
                 }
             case .failure(let stepNumber, _, let reason):
                 self.feedbackHudController.showError(
-                    title: "\(automation.name) — Paso \(stepNumber)",
+                    title: String(localized: "\(automation.name) — Paso \(stepNumber)"),
                     detail: reason
                 )
             }

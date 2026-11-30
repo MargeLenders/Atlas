@@ -11,10 +11,10 @@ enum TrackpadCorner: String, Codable, CaseIterable, Hashable, Identifiable, Send
 
     var displayName: String {
         switch self {
-        case .topLeft: return "Superior izquierda"
-        case .topRight: return "Superior derecha"
-        case .bottomLeft: return "Inferior izquierda"
-        case .bottomRight: return "Inferior derecha"
+        case .topLeft: return String(localized: "Superior izquierda")
+        case .topRight: return String(localized: "Superior derecha")
+        case .bottomLeft: return String(localized: "Inferior izquierda")
+        case .bottomRight: return String(localized: "Inferior derecha")
         }
     }
 
@@ -99,37 +99,37 @@ enum TrackpadGestureKind: String, Codable, CaseIterable, Hashable, Sendable, Ide
 
     var displayName: String {
         switch self {
-        case .fourFingerSwipeUp: return "Swipe 4 dedos ↑"
-        case .fourFingerSwipeDown: return "Swipe 4 dedos ↓"
-        case .fourFingerSwipeLeft: return "Swipe 4 dedos ←"
-        case .fourFingerSwipeRight: return "Swipe 4 dedos →"
-        case .threeFingerSwipeUp: return "Swipe 3 dedos ↑"
-        case .threeFingerSwipeDown: return "Swipe 3 dedos ↓"
-        case .threeFingerSwipeLeft: return "Swipe 3 dedos ←"
-        case .threeFingerSwipeRight: return "Swipe 3 dedos →"
-        case .fiveFingerSwipeLeft: return "Swipe 5 dedos ←"
-        case .fiveFingerSwipeRight: return "Swipe 5 dedos →"
-        case .fiveFingerPinchIn: return "Pinch 5 dedos (cerrar)"
-        case .fiveFingerPinchOut: return "Pinch 5 dedos (abrir)"
-        case .threeFingerTap: return "Tap 3 dedos"
-        case .fourFingerTap: return "Tap 4 dedos"
-        case .fiveFingerTap: return "Tap 5 dedos"
-        case .twoFingerDoubleTap: return "Doble Tap 2 dedos"
-        case .threeFingerDoubleTap: return "Doble Tap 3 dedos"
-        case .fourFingerDoubleTap: return "Doble Tap 4 dedos"
-        case .fiveFingerDoubleTap: return "Doble Tap 5 dedos"
-        case .tipTapOneFingerLeft: return "TipTap 1 dedo ← Izquierda"
-        case .tipTapOneFingerRight: return "TipTap 1 dedo → Derecha"
-        case .tipTapTwoFingersLeft: return "TipTap 2 dedos ← Izquierda"
-        case .tipTapTwoFingersRight: return "TipTap 2 dedos → Derecha"
-        case .cornerTapTopLeft: return "Tap esquina superior izquierda"
-        case .cornerTapTopRight: return "Tap esquina superior derecha"
-        case .cornerTapBottomLeft: return "Tap esquina inferior izquierda"
-        case .cornerTapBottomRight: return "Tap esquina inferior derecha"
-        case .cornerClickTopLeft: return "Click esquina superior izquierda"
-        case .cornerClickTopRight: return "Click esquina superior derecha"
-        case .cornerClickBottomLeft: return "Click esquina inferior izquierda"
-        case .cornerClickBottomRight: return "Click esquina inferior derecha"
+        case .fourFingerSwipeUp: return String(localized: "Swipe 4 dedos ↑")
+        case .fourFingerSwipeDown: return String(localized: "Swipe 4 dedos ↓")
+        case .fourFingerSwipeLeft: return String(localized: "Swipe 4 dedos ←")
+        case .fourFingerSwipeRight: return String(localized: "Swipe 4 dedos →")
+        case .threeFingerSwipeUp: return String(localized: "Swipe 3 dedos ↑")
+        case .threeFingerSwipeDown: return String(localized: "Swipe 3 dedos ↓")
+        case .threeFingerSwipeLeft: return String(localized: "Swipe 3 dedos ←")
+        case .threeFingerSwipeRight: return String(localized: "Swipe 3 dedos →")
+        case .fiveFingerSwipeLeft: return String(localized: "Swipe 5 dedos ←")
+        case .fiveFingerSwipeRight: return String(localized: "Swipe 5 dedos →")
+        case .fiveFingerPinchIn: return String(localized: "Pinch 5 dedos (cerrar)")
+        case .fiveFingerPinchOut: return String(localized: "Pinch 5 dedos (abrir)")
+        case .threeFingerTap: return String(localized: "Tap 3 dedos")
+        case .fourFingerTap: return String(localized: "Tap 4 dedos")
+        case .fiveFingerTap: return String(localized: "Tap 5 dedos")
+        case .twoFingerDoubleTap: return String(localized: "Doble Tap 2 dedos")
+        case .threeFingerDoubleTap: return String(localized: "Doble Tap 3 dedos")
+        case .fourFingerDoubleTap: return String(localized: "Doble Tap 4 dedos")
+        case .fiveFingerDoubleTap: return String(localized: "Doble Tap 5 dedos")
+        case .tipTapOneFingerLeft: return String(localized: "TipTap 1 dedo ← Izquierda")
+        case .tipTapOneFingerRight: return String(localized: "TipTap 1 dedo → Derecha")
+        case .tipTapTwoFingersLeft: return String(localized: "TipTap 2 dedos ← Izquierda")
+        case .tipTapTwoFingersRight: return String(localized: "TipTap 2 dedos → Derecha")
+        case .cornerTapTopLeft: return String(localized: "Tap esquina superior izquierda")
+        case .cornerTapTopRight: return String(localized: "Tap esquina superior derecha")
+        case .cornerTapBottomLeft: return String(localized: "Tap esquina inferior izquierda")
+        case .cornerTapBottomRight: return String(localized: "Tap esquina inferior derecha")
+        case .cornerClickTopLeft: return String(localized: "Click esquina superior izquierda")
+        case .cornerClickTopRight: return String(localized: "Click esquina superior derecha")
+        case .cornerClickBottomLeft: return String(localized: "Click esquina inferior izquierda")
+        case .cornerClickBottomRight: return String(localized: "Click esquina inferior derecha")
         }
     }
 

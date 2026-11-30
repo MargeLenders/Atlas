@@ -18,9 +18,16 @@ struct LiveMenuPickerSheet: View {
     @State private var statusMessage: String?
     @State private var manualPathText = ""
 
-    private enum PickerMode: String, CaseIterable {
-        case live = "Menús en vivo"
-        case manual = "Escribir ruta"
+    private enum PickerMode: CaseIterable {
+        case live
+        case manual
+
+        var title: String {
+            switch self {
+            case .live: return String(localized: "Menús en vivo")
+            case .manual: return String(localized: "Escribir ruta")
+            }
+        }
     }
 
     private var filteredItems: [MenuBarItemInfo] {
@@ -50,7 +57,7 @@ struct LiveMenuPickerSheet: View {
 
                 Picker("", selection: $mode) {
                     ForEach(PickerMode.allCases, id: \.self) { pickerMode in
-                        Text(pickerMode.rawValue).tag(pickerMode)
+                        Text(pickerMode.title).tag(pickerMode)
                     }
                 }
                 .pickerStyle(.segmented)

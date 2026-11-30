@@ -5,9 +5,9 @@ import UniformTypeIdentifiers
 /// Modal reutilizable para elegir una app abierta o desde /Applications.
 struct AddAppPickerSheet: View {
     let existingAppBundleIds: Set<String>
-    var title: String = "Añadir app"
-    var subtitle: String = "Elige la app a la que quieres asignar automatizaciones."
-    var confirmButtonVerb: String = "Añadir"
+    var title: String = String(localized: "Añadir app")
+    var subtitle: String = String(localized: "Elige la app a la que quieres asignar automatizaciones.")
+    var confirmButtonVerb: String = String(localized: "Añadir")
     var infoBannerOverride: String? = nil
     let onSelectApp: (AppScope) -> Void
 
@@ -142,16 +142,16 @@ struct AddAppPickerSheet: View {
             return infoBannerOverride
         }
         if let selectedApp {
-            return "Atlas leerá los menús de \(selectedApp.name) con el permiso de Accesibilidad que ya diste, para que elijas pasos sin escribirlos."
+            return String(localized: "Atlas leerá los menús de \(selectedApp.name) con el permiso de Accesibilidad que ya diste, para que elijas pasos sin escribirlos.")
         }
-        return "Atlas leerá los menús de la app con el permiso de Accesibilidad, para que elijas pasos sin escribirlos."
+        return String(localized: "Atlas leerá los menús de la app con el permiso de Accesibilidad, para que elijas pasos sin escribirlos.")
     }
 
     private var primaryButtonTitle: String {
         if let selectedApp {
             return "\(confirmButtonVerb) \(selectedApp.name)"
         }
-        return "\(confirmButtonVerb) app"
+        return String(localized: "\(confirmButtonVerb) app")
     }
 
     private func appRow(_ app: RunningAppOption) -> some View {

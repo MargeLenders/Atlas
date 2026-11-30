@@ -95,9 +95,9 @@ final class AutomationStore {
     ) -> AtlasAutomation {
         let defaultName: String
         switch triggerCategory {
-        case .keyboard: defaultName = "Nueva automatización"
-        case .gesture: defaultName = "Nuevo gesto"
-        case .corner: defaultName = "Nueva esquina"
+        case .keyboard: defaultName = String(localized: "Nueva automatización")
+        case .gesture: defaultName = String(localized: "Nuevo gesto")
+        case .corner: defaultName = String(localized: "Nueva esquina")
         }
 
         let newAutomation = AtlasAutomation(

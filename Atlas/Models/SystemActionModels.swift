@@ -30,24 +30,24 @@ enum SystemActionKind: String, Codable, CaseIterable, Hashable, Sendable, Identi
 
     var displayName: String {
         switch self {
-        case .missionControl: return "Mission Control + Mostrar Spaces"
-        case .appExpose: return "Exposé de la app actual (ventanas)"
-        case .showDesktop: return "Mostrar escritorio"
-        case .previousSpace: return "Space izquierdo"
-        case .nextSpace: return "Space derecho"
-        case .previousApp: return "App anterior (salto rápido)"
-        case .volumeUp: return "Subir volumen"
-        case .volumeDown: return "Bajar volumen"
-        case .volumeMute: return "Silenciar volumen (Mute)"
-        case .brightnessUp: return "Subir brillo"
-        case .brightnessDown: return "Bajar brillo"
-        case .mediaPlayPause: return "Play / Pausa"
-        case .mediaNext: return "Pista siguiente"
-        case .mediaPrevious: return "Pista anterior"
-        case .startScreenSaver: return "Iniciar salvapantallas"
-        case .sleepDisplay: return "Pantalla en reposo"
-        case .lockScreen: return "Bloquear pantalla"
-        case .toggleDarkMode: return "Alternar Modo Oscuro / Claro"
+        case .missionControl: return String(localized: "Mission Control + Mostrar Spaces")
+        case .appExpose: return String(localized: "Exposé de la app actual (ventanas)")
+        case .showDesktop: return String(localized: "Mostrar escritorio")
+        case .previousSpace: return String(localized: "Space izquierdo")
+        case .nextSpace: return String(localized: "Space derecho")
+        case .previousApp: return String(localized: "App anterior (salto rápido)")
+        case .volumeUp: return String(localized: "Subir volumen")
+        case .volumeDown: return String(localized: "Bajar volumen")
+        case .volumeMute: return String(localized: "Silenciar volumen (Mute)")
+        case .brightnessUp: return String(localized: "Subir brillo")
+        case .brightnessDown: return String(localized: "Bajar brillo")
+        case .mediaPlayPause: return String(localized: "Play / Pausa")
+        case .mediaNext: return String(localized: "Pista siguiente")
+        case .mediaPrevious: return String(localized: "Pista anterior")
+        case .startScreenSaver: return String(localized: "Iniciar salvapantallas")
+        case .sleepDisplay: return String(localized: "Pantalla en reposo")
+        case .lockScreen: return String(localized: "Bloquear pantalla")
+        case .toggleDarkMode: return String(localized: "Alternar Modo Oscuro / Claro")
         }
     }
 
@@ -77,15 +77,15 @@ enum SystemActionKind: String, Codable, CaseIterable, Hashable, Sendable, Identi
     static var groupedCategories: [(title: String, actions: [SystemActionKind])] {
         [
             (
-                "Ventanas y Escritorios",
+                String(localized: "Ventanas y Escritorios"),
                 [.missionControl, .appExpose, .showDesktop, .previousSpace, .nextSpace, .previousApp]
             ),
             (
-                "Audio, Brillo y Multimedia",
+                String(localized: "Audio, Brillo y Multimedia"),
                 [.volumeUp, .volumeDown, .volumeMute, .brightnessUp, .brightnessDown, .mediaPlayPause, .mediaNext, .mediaPrevious]
             ),
             (
-                "Sistema y Pantalla",
+                String(localized: "Sistema y Pantalla"),
                 [.startScreenSaver, .sleepDisplay, .lockScreen, .toggleDarkMode]
             )
         ]

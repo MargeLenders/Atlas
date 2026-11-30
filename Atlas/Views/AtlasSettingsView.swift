@@ -168,10 +168,10 @@ struct AtlasSettingsView: View {
             if let sourceId = duplicatingToAppAutomationId {
                 AddAppPickerSheet(
                     existingAppBundleIds: existingAppBundleIds,
-                    title: "Duplicar en otra app",
-                    subtitle: "Elige la app destino para esta copia de la automatización.",
-                    confirmButtonVerb: "Duplicar en",
-                    infoBannerOverride: "La copia conservará el mismo disparador y pasos, pero aplicada solo a la app elegida."
+                    title: String(localized: "Duplicar en otra app"),
+                    subtitle: String(localized: "Elige la app destino para esta copia de la automatización."),
+                    confirmButtonVerb: String(localized: "Duplicar en"),
+                    infoBannerOverride: String(localized: "La copia conservará el mismo disparador y pasos, pero aplicada solo a la app elegida.")
                 ) { targetScope in
                     if let copy = store.duplicateAutomation(id: sourceId, targetAppScope: targetScope) {
                         selectedDestination = .app(targetScope)
@@ -265,7 +265,7 @@ struct AtlasSettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     sidebarRow(
-                        title: "Todas",
+                        title: String(localized: "Todas"),
                         count: store.automations.count,
                         destination: .all
                     )
@@ -286,7 +286,7 @@ struct AtlasSettingsView: View {
                         .padding(.bottom, 4)
 
                     sidebarRow(
-                        title: "Todas las apps",
+                        title: String(localized: "Todas las apps"),
                         count: store.automations.filter { $0.appScope == .allApps }.count,
                         destination: .app(.allApps)
                     )
@@ -504,13 +504,13 @@ struct AtlasSettingsView: View {
     private var middleTitle: String {
         switch selectedDestination {
         case .all:
-            return "Automatizaciones"
+            return String(localized: "Automatizaciones")
         case .category(let category):
             return category.sidebarTitle
         case .app(let appScope):
             return appScope.displayName
         case .settings:
-            return "Ajustes"
+            return String(localized: "Ajustes")
         }
     }
 
@@ -518,8 +518,12 @@ struct AtlasSettingsView: View {
         if case .app = selectedDestination {
             let total = filteredAutomations.count
             let active = filteredAutomations.filter(\.isEnabled).count
-            let totalLabel = total == 1 ? "1 automatización" : "\(total) automatizaciones"
-            let activeLabel = active == 1 ? "1 activa" : "\(active) activas"
+            let totalLabel = total == 1
+                ? String(localized: "1 automatización")
+                : String(localized: "\(total) automatizaciones")
+            let activeLabel = active == 1
+                ? String(localized: "1 activa")
+                : String(localized: "\(active) activas")
             return "\(totalLabel) · \(activeLabel)"
         }
         return nil
@@ -1162,7 +1166,7 @@ private struct AtlasGeneralSettingsView: View {
     }
 
     private func settingsCard<Content: View>(
-        title: String,
+        title: LocalizedStringKey,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 12) {

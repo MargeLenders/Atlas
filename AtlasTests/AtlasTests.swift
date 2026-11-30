@@ -370,8 +370,8 @@ struct AtlasAutomationTests {
         #expect(plainRule.trigger.macOSSystemConflictWarning != nil)
         #expect(commandRule.trigger.macOSSystemConflictWarning == nil)
 
-        // Formato visual de badges con modificadores
-        #expect(commandRule.trigger.badgeText == "⌘ 4 dedos ↑")
+        // Formato visual de badges con modificadores (compatible con cualquier idioma del sistema)
+        #expect(commandRule.trigger.badgeText == "⌘ \(TrackpadGestureKind.fourFingerSwipeUp.pillBadgeText)")
         #expect(cornerWithOption.badgeText == "⌥ Tap ↖")
     }
 

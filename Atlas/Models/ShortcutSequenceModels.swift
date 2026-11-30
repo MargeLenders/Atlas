@@ -75,7 +75,7 @@ enum AppScope: Codable, Hashable, Sendable {
     var displayName: String {
         switch self {
         case .allApps:
-            return "Todas las apps"
+            return String(localized: "Todas las apps")
         case .specificApp(_, let appName):
             return appName
         }
@@ -120,15 +120,15 @@ enum SequenceStepKind: Codable, Hashable, Sendable {
     var typeLabel: String {
         switch self {
         case .menuAction:
-            return "Menú"
+            return String(localized: "Menú")
         case .keystroke:
-            return "Teclado"
+            return String(localized: "Teclado")
         case .delay:
-            return "Pausa"
+            return String(localized: "Pausa")
         case .systemAction:
-            return "Sistema"
+            return String(localized: "Sistema")
         case .launchOrToggleApp:
-            return "App"
+            return String(localized: "App")
         }
     }
 
@@ -136,7 +136,7 @@ enum SequenceStepKind: Codable, Hashable, Sendable {
         switch self {
         case .menuAction(let menuPath):
             let cleaned = menuPath.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            return cleaned.isEmpty ? "Sin ruta de menú" : cleaned.joined(separator: " → ")
+            return cleaned.isEmpty ? String(localized: "Sin ruta de menú") : cleaned.joined(separator: " → ")
         case .keystroke(let keyCombo):
             return keyCombo.displayString
         case .delay(let milliseconds):
@@ -144,7 +144,7 @@ enum SequenceStepKind: Codable, Hashable, Sendable {
         case .systemAction(let action):
             return action.displayName
         case .launchOrToggleApp(_, let appName):
-            return "Abrir / Alternar \(appName)"
+            return String(localized: "Abrir / Alternar \(appName)")
         }
     }
 }

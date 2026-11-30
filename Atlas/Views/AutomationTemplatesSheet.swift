@@ -17,8 +17,8 @@ struct AutomationTemplatesSheet: View {
                 return false
             }
             guard !query.isEmpty else { return true }
-            return template.name.localizedCaseInsensitiveContains(query)
-                || template.subtitle.localizedCaseInsensitiveContains(query)
+            return template.localizedName.localizedCaseInsensitiveContains(query)
+                || template.localizedSubtitle.localizedCaseInsensitiveContains(query)
                 || template.trigger.badgeText.localizedCaseInsensitiveContains(query)
         }
     }
@@ -59,7 +59,7 @@ struct AutomationTemplatesSheet: View {
 
             // Filtro de categorías
             HStack(spacing: 6) {
-                categoryChip(title: "Todas", isSelected: selectedCategory == nil) {
+                categoryChip(title: String(localized: "Todas"), isSelected: selectedCategory == nil) {
                     selectedCategory = nil
                 }
                 ForEach(AutomationTemplateCategory.allCases) { category in
@@ -107,9 +107,9 @@ struct AutomationTemplatesSheet: View {
 
     private var headerSubtitle: String {
         if let targetAppScope, case .specificApp(_, let appName) = targetAppScope {
-            return "Elige una plantilla lista para usar en \(appName)."
+            return String(localized: "Elige una plantilla lista para usar en \(appName).")
         }
-        return "Elige una plantilla lista para usar y personalízala a tu gusto."
+        return String(localized: "Elige una plantilla lista para usar y personalízala a tu gusto.")
     }
 
     private func categoryChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -137,7 +137,7 @@ struct AutomationTemplatesSheet: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(template.name)
+                    Text(template.localizedName)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
 
@@ -149,7 +149,7 @@ struct AutomationTemplatesSheet: View {
                         .background(.quaternary.opacity(0.65), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                 }
 
-                Text(template.subtitle)
+                Text(template.localizedSubtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)

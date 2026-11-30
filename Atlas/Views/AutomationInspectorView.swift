@@ -73,10 +73,10 @@ struct AutomationInspectorView: View {
         .sheet(isPresented: $isShowingExcludeAppSheet) {
             AddAppPickerSheet(
                 existingAppBundleIds: Set(automation.excludedApps.map(\.bundleIdentifier)),
-                title: "Excluir app",
-                subtitle: "Elige una app donde esta regla global NO debe dispararse.",
-                confirmButtonVerb: "Excluir",
-                infoBannerOverride: "Cuando esta app esté en primer plano, Atlas ignorará esta automatización."
+                title: String(localized: "Excluir app"),
+                subtitle: String(localized: "Elige una app donde esta regla global NO debe dispararse."),
+                confirmButtonVerb: String(localized: "Excluir"),
+                infoBannerOverride: String(localized: "Cuando esta app esté en primer plano, Atlas ignorará esta automatización.")
             ) { chosenScope in
                 if case .specificApp(let bundleId, let appName) = chosenScope,
                    !automation.excludedApps.contains(where: { $0.bundleIdentifier == bundleId }) {
@@ -448,7 +448,7 @@ struct AutomationInspectorView: View {
 
                 Spacer()
 
-                Text(modifiers.isEmpty ? "Sin modificador" : modifiers.displaySymbols)
+                Text(modifiers.isEmpty ? String(localized: "Sin modificador") : modifiers.displaySymbols)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(modifiers.isEmpty ? .tertiary : .secondary)
             }
@@ -925,15 +925,15 @@ struct AutomationInspectorView: View {
     private func primaryTitle(for step: SequenceStep) -> String {
         switch step.kind {
         case .menuAction(let path):
-            return path.last ?? "Sin ruta de menú"
+            return path.last ?? String(localized: "Sin ruta de menú")
         case .keystroke(let combo):
-            return "Pulsar \(combo.displayString)"
+            return String(localized: "Pulsar \(combo.displayString)")
         case .delay(let ms):
-            return "Esperar \(ms) ms"
+            return String(localized: "Esperar \(ms) ms")
         case .systemAction(let action):
             return action.displayName
         case .launchOrToggleApp(_, let appName):
-            return "Abrir / Alternar \(appName)"
+            return String(localized: "Abrir / Alternar \(appName)")
         }
     }
 
@@ -942,7 +942,7 @@ struct AutomationInspectorView: View {
         case .menuAction(let path) where path.count >= 2:
             return path.dropLast().joined(separator: " → ")
         default:
-            return step.continueOnFailure ? "Opcional" : nil
+            return step.continueOnFailure ? String(localized: "Opcional") : nil
         }
     }
 
