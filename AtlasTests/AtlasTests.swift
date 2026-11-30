@@ -468,4 +468,14 @@ struct AtlasAutomationTests {
         #expect(otherAppCopy?.trigger == original.trigger)
         #expect(otherAppCopy?.steps.first?.id != original.steps.first?.id)
     }
+
+    @Test("Todas las acciones del sistema están agrupadas y las de navegación existen")
+    func systemActionsCatalogIntegrity() {
+        let groupedActions = SystemActionKind.groupedCategories.flatMap(\.actions)
+        #expect(Set(groupedActions) == Set(SystemActionKind.allCases))
+        #expect(groupedActions.contains(.switchApp))
+        #expect(groupedActions.contains(.switchWindowSameApp))
+        #expect(groupedActions.contains(.nextTab))
+        #expect(groupedActions.contains(.previousTab))
+    }
 }

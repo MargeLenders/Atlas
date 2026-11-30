@@ -49,6 +49,18 @@ final class SystemActionService {
         case .previousApp:
             switchToPreviousApp()
 
+        case .switchApp:
+            postKeyCombo(keyCode: UInt16(kVK_Tab), flags: [.maskCommand])
+
+        case .switchWindowSameApp:
+            postKeyCombo(keyCode: UInt16(kVK_ANSI_Grave), flags: [.maskCommand])
+
+        case .nextTab:
+            postKeyCombo(keyCode: UInt16(kVK_Tab), flags: [.maskControl])
+
+        case .previousTab:
+            postKeyCombo(keyCode: UInt16(kVK_Tab), flags: [.maskControl, .maskShift])
+
         case .volumeUp:
             postSystemMediaKey(nxKeyType: 0) // NX_KEYTYPE_SOUND_UP
 

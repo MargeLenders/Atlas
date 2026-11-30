@@ -9,6 +9,10 @@ enum SystemActionKind: String, Codable, CaseIterable, Hashable, Sendable, Identi
     case previousSpace
     case nextSpace
     case previousApp
+    case switchApp
+    case switchWindowSameApp
+    case nextTab
+    case previousTab
 
     // Audio, Brillo y Multimedia
     case volumeUp
@@ -36,6 +40,10 @@ enum SystemActionKind: String, Codable, CaseIterable, Hashable, Sendable, Identi
         case .previousSpace: return String(localized: "Space izquierdo")
         case .nextSpace: return String(localized: "Space derecho")
         case .previousApp: return String(localized: "App anterior (salto rápido)")
+        case .switchApp: return String(localized: "Cambiar de app (⌘⇥)")
+        case .switchWindowSameApp: return String(localized: "Cambiar ventana de la misma app (⌘`)")
+        case .nextTab: return String(localized: "Siguiente pestaña (⌃⇥)")
+        case .previousTab: return String(localized: "Pestaña anterior (⌃⇧⇥)")
         case .volumeUp: return String(localized: "Subir volumen")
         case .volumeDown: return String(localized: "Bajar volumen")
         case .volumeMute: return String(localized: "Silenciar volumen (Mute)")
@@ -59,6 +67,10 @@ enum SystemActionKind: String, Codable, CaseIterable, Hashable, Sendable, Identi
         case .previousSpace: return "arrow.left.square"
         case .nextSpace: return "arrow.right.square"
         case .previousApp: return "arrow.triangle.2.circlepath"
+        case .switchApp: return "app.badge.checkmark"
+        case .switchWindowSameApp: return "macwindow.on.rectangle"
+        case .nextTab: return "arrow.right.to.line"
+        case .previousTab: return "arrow.left.to.line"
         case .volumeUp: return "speaker.wave.3.fill"
         case .volumeDown: return "speaker.wave.1.fill"
         case .volumeMute: return "speaker.slash.fill"
@@ -78,7 +90,18 @@ enum SystemActionKind: String, Codable, CaseIterable, Hashable, Sendable, Identi
         [
             (
                 String(localized: "Ventanas y Escritorios"),
-                [.missionControl, .appExpose, .showDesktop, .previousSpace, .nextSpace, .previousApp]
+                [
+                    .missionControl,
+                    .appExpose,
+                    .showDesktop,
+                    .previousSpace,
+                    .nextSpace,
+                    .previousApp,
+                    .switchApp,
+                    .switchWindowSameApp,
+                    .nextTab,
+                    .previousTab
+                ]
             ),
             (
                 String(localized: "Audio, Brillo y Multimedia"),
