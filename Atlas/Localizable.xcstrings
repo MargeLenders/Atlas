@@ -2977,6 +2977,22 @@
         }
       }
     },
+    "Mostrar ícono en la barra de menús": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show menu bar icon"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar ícono en la barra de menús"
+          }
+        }
+      }
+    },
     "Muestra todas las ventanas abiertas de la app activa.": {
       "localizations": {
         "en": {
@@ -3917,6 +3933,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Si el menú no aparece a tiempo, el paso falla."
+          }
+        }
+      }
+    },
+    "Si lo ocultas, vuelve a abrir Atlas desde Aplicaciones o Spotlight para entrar a Ajustes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If hidden, reopen Atlas from Applications or Spotlight to open Settings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si lo ocultas, vuelve a abrir Atlas desde Aplicaciones o Spotlight para entrar a Ajustes."
           }
         }
       }

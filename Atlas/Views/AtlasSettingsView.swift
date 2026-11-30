@@ -886,10 +886,9 @@ private struct AtlasGeneralSettingsView: View {
                 }
 
                 HStack(alignment: .top, spacing: 16) {
-                    // Columna izquierda: Arranque + Trackpad + Ejecución de secuencias
+                    // Columna izquierda: Arranque + Ejecución de secuencias
                     VStack(spacing: 16) {
                         startupCard
-                        trackpadHapticsCard
                         executionSettingsCard
                     }
                     .frame(maxWidth: .infinity)
@@ -966,6 +965,29 @@ private struct AtlasGeneralSettingsView: View {
                     Text(launchAtLoginMessage)
                         .font(.caption)
                         .foregroundStyle(.orange)
+                }
+
+                Divider()
+
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Mostrar ícono en la barra de menús")
+                            .font(.subheadline.weight(.semibold))
+                        Text("Si lo ocultas, vuelve a abrir Atlas desde Aplicaciones o Spotlight para entrar a Ajustes.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Toggle(
+                        "Mostrar ícono en la barra de menús",
+                        isOn: Binding(
+                            get: { controller.isMenuBarIconVisible },
+                            set: { controller.setMenuBarIconVisible($0) }
+                        )
+                    )
+                    .toggleStyle(.switch)
+                    .labelsHidden()
                 }
             }
         }
