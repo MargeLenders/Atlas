@@ -7,6 +7,9 @@ protocol TrackpadGestureMonitoring: AnyObject {
     var isMonitoring: Bool { get }
     var isAvailable: Bool { get }
 
-    func startMonitoring(onFourFingerSwipeUp: @escaping @Sendable () -> Void) -> Bool
+    func startMonitoring(onGesture: @escaping @Sendable (TrackpadGestureKind) -> Void) -> Bool
     func stopMonitoring()
+    func updateEnabledGestures(_ gestures: Set<TrackpadGestureKind>)
+    func currentSingleFingerCorner() -> TrackpadCorner?
+    func markPhysicalClickHandled()
 }

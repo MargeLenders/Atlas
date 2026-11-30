@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import ServiceManagement
 import SwiftUI
 
 @main
@@ -13,14 +14,20 @@ struct AtlasApp: App {
 
             Divider()
 
-            Button("Ejecutar ahora") {
-                controller.triggerNow()
+            Button("Abrir Atlas…") {
+                controller.openSettingsWindow()
+            }
+            .keyboardShortcut(",")
+
+            Button(controller.isAtlasActive ? "Pausar Atlas" : "Activar Atlas") {
+                controller.toggleAtlasActive()
             }
 
-            Button(controller.isMonitoring ? "Pausar gesto de 4 dedos" : "Activar gesto de 4 dedos") {
-                controller.toggleMonitoring()
+            Divider()
+
+            Button("Ejecutar Mission Control + Spaces") {
+                controller.triggerNow()
             }
-            .disabled(!controller.isTrackpadAvailable)
 
             if !controller.hasAccessibilityPermission {
                 Divider()
@@ -53,71 +60,290 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 @Observable
 final class AtlasMenuBarController {
+    private enum PreferenceKey {
+        static let atlasActive = "atlas.masterActive"
+    }
+
     private let missionControlLauncherService = MissionControlLauncherService()
+    private let systemActionService: SystemActionService
     private let trackpadMonitor: TrackpadGestureMonitoring = MultitouchFourFingerSwipeMonitor()
+    let automationStore: AutomationStore
+    private let shortcutSequenceRunner = ShortcutSequenceRunnerService()
+    private let globalShortcutMonitor = GlobalShortcutMonitorService()
+    private let feedbackHudController = SequenceFeedbackHudController()
+    private let settingsWindowController = ShortcutSequencesWindowController()
     private var wakeObserver: NSObjectProtocol?
 
-    private(set) var isMonitoring = false
+    private(set) var isAtlasActive = true
     private(set) var isTrackpadAvailable = false
     private(set) var hasAccessibilityPermission = false
+    private(set) var isLaunchAtLoginEnabled = false
+    private(set) var lastDetectedGesture: TrackpadGestureKind?
+    private(set) var lastDetectedGestureSequenceNumber = 0
 
     var menuBarIconName: String {
-        isMonitoring ? "rectangle.3.group" : "rectangle.3.group.fill"
+        isAtlasActive ? "rectangle.3.group" : "rectangle.3.group.fill"
     }
 
     var statusSummary: String {
-        if !isTrackpadAvailable {
-            return "Trackpad multitouch no disponible"
-        }
-        return isMonitoring
-            ? "Activo: swipe de 4 dedos ↑"
-            : "Pausado"
+        let activeCount = automationStore.enabledCount
+        let countLabel = "\(activeCount) \(activeCount == 1 ? "automatización" : "automatizaciones")"
+        return isAtlasActive ? "Atlas activo · \(countLabel)" : "Atlas pausado"
     }
 
-    init() {
+    init(isPreview: Bool = false, previewAutomations: [AtlasAutomation] = []) {
+        self.automationStore = AutomationStore(
+            isPreview: isPreview,
+            previewAutomations: previewAutomations
+        )
+        self.systemActionService = SystemActionService(
+            missionControlLauncherService: missionControlLauncherService
+        )
+
+        if isPreview {
+            self.isAtlasActive = true
+            self.isTrackpadAvailable = true
+            self.hasAccessibilityPermission = true
+            self.isLaunchAtLoginEnabled = false
+            self.lastDetectedGesture = .tipTapTwoFingersRight
+            return
+        }
+
+        UserDefaults.standard.register(defaults: [
+            PreferenceKey.atlasActive: true
+        ])
+
         isTrackpadAvailable = trackpadMonitor.isAvailable
         hasAccessibilityPermission = missionControlLauncherService.ensureAccessibilityPermission()
-        startMonitoringIfPossible()
+        refreshLaunchAtLoginStatus()
+
+        automationStore.onAutomationsChanged = { [weak self] updatedAutomations in
+            self?.syncMonitors(with: updatedAutomations)
+        }
+
+        globalShortcutMonitor.onLeftMouseDown = { [weak self] in
+            self?.handlePotentialCornerClick() ?? false
+        }
+
+        let shouldBeActive = UserDefaults.standard.bool(forKey: PreferenceKey.atlasActive)
+        setAtlasActive(shouldBeActive)
         observeSystemWake()
     }
 
-    func triggerNow() {
+    func openSettingsWindow() {
+        refreshPermissions()
+        refreshLaunchAtLoginStatus()
+        settingsWindowController.showWindow(controller: self)
+    }
+
+    func refreshPermissions() {
         hasAccessibilityPermission = missionControlLauncherService.isAccessibilityGranted
+    }
+
+    func refreshLaunchAtLoginStatus() {
+        isLaunchAtLoginEnabled = (SMAppService.mainApp.status == .enabled)
+    }
+
+    @discardableResult
+    func setLaunchAtLogin(enabled: Bool) -> String? {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            refreshLaunchAtLoginStatus()
+            if enabled && SMAppService.mainApp.status == .requiresApproval {
+                return "Aprueba Atlas en Configuración del Sistema → General → Ítems de inicio."
+            }
+            return nil
+        } catch {
+            refreshLaunchAtLoginStatus()
+            return "No se pudo cambiar el inicio automático: \(error.localizedDescription)"
+        }
+    }
+
+    func setRecordingShortcut(_ isRecording: Bool) {
+        globalShortcutMonitor.isPausedForRecording = isRecording
+    }
+
+    func toggleAtlasActive() {
+        setAtlasActive(!isAtlasActive)
+    }
+
+    func setAtlasActive(_ active: Bool) {
+        UserDefaults.standard.set(active, forKey: PreferenceKey.atlasActive)
+        isAtlasActive = active
+
+        if active {
+            hasAccessibilityPermission = missionControlLauncherService.ensureAccessibilityPermission()
+            startShortcutMonitorIfPossible()
+            startTrackpadMonitorIfPossible()
+            syncMonitors(with: automationStore.automations)
+        } else {
+            globalShortcutMonitor.isKeyboardShortcutsEnabled = false
+            trackpadMonitor.stopMonitoring()
+        }
+    }
+
+    func testAutomation(_ automation: AtlasAutomation) {
+        runAutomation(automation, activateTargetApp: true, showSuccessFeedback: true)
+    }
+
+    func triggerNow() {
+        refreshPermissions()
         Task { @MainActor in
             await missionControlLauncherService.runSequence()
         }
     }
 
-    func toggleMonitoring() {
-        if isMonitoring {
-            trackpadMonitor.stopMonitoring()
-            isMonitoring = false
-        } else {
-            startMonitoringIfPossible()
-        }
+    func exportBackupData() throws -> Data {
+        try automationStore.exportBackupData(isAtlasActive: isAtlasActive)
+    }
+
+    func decodeBackupData(_ data: Data) throws -> AtlasUnifiedBackupPayload {
+        try automationStore.decodeBackupData(data)
+    }
+
+    func applyBackup(_ payload: AtlasUnifiedBackupPayload) {
+        // Guarda una copia automática local antes de sobrescribir
+        automationStore.saveAutomaticSafetyBackup(isAtlasActive: isAtlasActive)
+        automationStore.replaceAutomations(with: payload.automations)
+        automationStore.executionSettings = payload.executionSettings
+        setAtlasActive(payload.isAtlasActive)
     }
 
     func openAccessibilitySettings() {
         missionControlLauncherService.openAccessibilitySettings()
     }
 
+    func openTrackpadSettings() {
+        let urls = [
+            "x-apple.systempreferences:com.apple.Trackpad-Settings.extension",
+            "x-apple.systempreferences:com.apple.preference.trackpad"
+        ]
+        for rawUrl in urls {
+            if let url = URL(string: rawUrl), NSWorkspace.shared.open(url) {
+                return
+            }
+        }
+    }
+
     func quitApp() {
         trackpadMonitor.stopMonitoring()
+        globalShortcutMonitor.stop()
+        systemActionService.stopObserving()
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
         }
         NSApp.terminate(nil)
     }
 
-    private func startMonitoringIfPossible() {
-        let started = trackpadMonitor.startMonitoring { [weak self] in
+    private func syncMonitors(with automations: [AtlasAutomation]) {
+        globalShortcutMonitor.updateAutomations(automations)
+        let enabledGestures = Set(
+            automations
+                .filter { $0.isEnabled && !$0.steps.isEmpty }
+                .compactMap(\.trigger.trackpadGestureKind)
+        )
+        trackpadMonitor.updateEnabledGestures(enabledGestures)
+    }
+
+    private func startShortcutMonitorIfPossible() {
+        globalShortcutMonitor.isKeyboardShortcutsEnabled = true
+        if !globalShortcutMonitor.isRunning {
+            _ = globalShortcutMonitor.start(automations: automationStore.automations) { [weak self] automationId in
+                guard let self,
+                      let automation = self.automationStore.automations.first(where: { $0.id == automationId }) else {
+                    return
+                }
+                self.runAutomation(automation, activateTargetApp: false, showSuccessFeedback: false)
+            }
+        } else {
+            globalShortcutMonitor.updateAutomations(automationStore.automations)
+        }
+    }
+
+    private func startTrackpadMonitorIfPossible() {
+        guard isTrackpadAvailable else { return }
+        _ = trackpadMonitor.startMonitoring { [weak self] detectedGesture in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.hasAccessibilityPermission = self.missionControlLauncherService.isAccessibilityGranted
-                await self.missionControlLauncherService.runSequence()
+                await self.handleDetectedTrackpadGesture(detectedGesture)
             }
         }
-        isMonitoring = started
+    }
+
+    private func handleDetectedTrackpadGesture(_ gesture: TrackpadGestureKind) async {
+        lastDetectedGesture = gesture
+        lastDetectedGestureSequenceNumber += 1
+
+        guard isAtlasActive else { return }
+
+        let frontmostBundleId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        guard let matchedAutomation = automationStore.matchingAutomation(
+            for: gesture,
+            frontmostBundleIdentifier: frontmostBundleId
+        ) else {
+            return
+        }
+
+        runAutomation(matchedAutomation, activateTargetApp: false, showSuccessFeedback: false)
+    }
+
+    private func handlePotentialCornerClick() -> Bool {
+        guard isAtlasActive,
+              let corner = trackpadMonitor.currentSingleFingerCorner() else {
+            return false
+        }
+
+        let clickGesture = corner.clickGesture
+        let frontmostBundleId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        guard automationStore.matchingAutomation(
+            for: clickGesture,
+            frontmostBundleIdentifier: frontmostBundleId
+        ) != nil else {
+            return false
+        }
+
+        trackpadMonitor.markPhysicalClickHandled()
+        Task { @MainActor [weak self] in
+            await self?.handleDetectedTrackpadGesture(clickGesture)
+        }
+        return true
+    }
+
+    private func runAutomation(
+        _ automation: AtlasAutomation,
+        activateTargetApp: Bool,
+        showSuccessFeedback: Bool
+    ) {
+        refreshPermissions()
+        let currentSettings = automationStore.executionSettings
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let result = await self.shortcutSequenceRunner.run(
+                automation: automation,
+                settings: currentSettings,
+                systemActionService: self.systemActionService,
+                activateTargetApp: activateTargetApp
+            )
+            switch result {
+            case .success:
+                if showSuccessFeedback {
+                    self.feedbackHudController.showSuccess(
+                        title: "Automatización completada",
+                        detail: automation.name
+                    )
+                }
+            case .failure(let stepNumber, _, let reason):
+                self.feedbackHudController.showError(
+                    title: "\(automation.name) — Paso \(stepNumber)",
+                    detail: reason
+                )
+            }
+        }
     }
 
     private func observeSystemWake() {
@@ -127,8 +353,12 @@ final class AtlasMenuBarController {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.isMonitoring else { return }
-                self.startMonitoringIfPossible()
+                guard let self else { return }
+                if self.isAtlasActive {
+                    self.startShortcutMonitorIfPossible()
+                    self.startTrackpadMonitorIfPossible()
+                    self.syncMonitors(with: self.automationStore.automations)
+                }
             }
         }
     }
