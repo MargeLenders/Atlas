@@ -3,16 +3,20 @@ import ApplicationServices
 import CoreGraphics
 import OSLog
 
-/// Ejecuta la secuencia de Atlas 1.1alt:
-/// 1. Guarda la posición actual del ratón.
-/// 2. Invoca Mission Control.
-/// 3. Sube el puntero al borde superior de la pantalla para desplegar las miniaturas de escritorios.
-/// 4. Restaura el ratón a su posición anterior.
+/// Ejecuta la apertura de Mission Control con la barra de Spaces desplegada:
+/// 1. Si Mission Control ya está abierto, lo cierra directamente sin mover el cursor.
+/// 2. Si está cerrado, guarda la posición del cursor, lo coloca en el borde superior del monitor activo,
+///    invoca Mission Control al instante y devuelve el cursor a su posición original.
 @MainActor
 final class MissionControlLauncherService {
     private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "MissionControlLauncher")
     private let missionControlUrl = URL(fileURLWithPath: "/System/Applications/Mission Control.app")
+    private let coreDock: any CoreDockControlling
     private var isRunningSequence = false
+
+    init(coreDock: any CoreDockControlling = CoreDockBridge()) {
+        self.coreDock = coreDock
+    }
 
     var isAccessibilityGranted: Bool {
         AXIsProcessTrusted()
@@ -46,9 +50,12 @@ final class MissionControlLauncherService {
         isRunningSequence = true
         defer { isRunningSequence = false }
 
-        // 1. Guardar la posición actual del ratón en coordenadas globales de pantalla (Quartz)
-        guard let originalCursorLocation = CGEvent(source: nil)?.location else {
-            logger.error("No se pudo leer la posición actual del ratón.")
+        let eventSource = CGEventSource(stateID: .hidSystemState)
+
+        // Si Mission Control ya está abierto, cerrarlo sin mover el cursor.
+        if isMissionControlActive() {
+            logger.debug("Mission Control ya activo; cerrando directamente.")
+            await invokeMissionControlFast(eventSource: eventSource)
             return
         }
 
@@ -57,38 +64,60 @@ final class MissionControlLauncherService {
             logger.warning("Falta permiso de Accesibilidad; los eventos de ratón podrían no expandir la barra de escritorios.")
         }
 
-        let displayBounds = displayBounds(containing: originalCursorLocation)
-        let eventSource = CGEventSource(stateID: .hidSystemState)
-
-        // 2. Invocar Mission Control
-        let launched = await launchMissionControl(eventSource: eventSource)
-        guard launched else {
-            logger.error("No se pudo invocar Mission Control.")
+        guard let originalCursorLocation = CGEvent(source: nil)?.location else {
+            logger.error("No se pudo leer la posición actual del ratón.")
+            await invokeMissionControlFast(eventSource: eventSource)
             return
         }
 
-        // Esperar a que Mission Control termine su animación de entrada
-        try? await Task.sleep(for: .milliseconds(320))
+        let displayBounds = displayBounds(containing: originalCursorLocation)
+        let topEdgePoint = CGPoint(
+            x: displayBounds.minX + min(100, displayBounds.width / 2),
+            y: displayBounds.minY
+        )
 
-        // 3. Subir el ratón al borde superior del monitor activo para desplegar los escritorios
-        let topApproachPoint = CGPoint(x: displayBounds.midX, y: displayBounds.minY + 12)
-        let topNearEdgePoint = CGPoint(x: displayBounds.midX, y: displayBounds.minY + 2)
-        let topEdgePoint = CGPoint(x: displayBounds.midX, y: displayBounds.minY)
-
-        moveCursor(to: topApproachPoint, source: eventSource)
-        try? await Task.sleep(for: .milliseconds(35))
-
-        moveCursor(to: topNearEdgePoint, source: eventSource)
-        try? await Task.sleep(for: .milliseconds(35))
-
+        // 1. Posicionar el cursor en el borde superior justo antes de invocar Mission Control.
         moveCursor(to: topEdgePoint, source: eventSource)
+        try? await Task.sleep(for: .milliseconds(15))
 
-        // Dar tiempo a Mission Control para detectar el puntero arriba y expandir las miniaturas
-        try? await Task.sleep(for: .milliseconds(280))
+        // 2. Invocar Mission Control instantáneamente.
+        await invokeMissionControlFast(eventSource: eventSource)
 
-        // 4. Restaurar el ratón a su posición anterior
+        // 3. Devolver el cursor a su posición original.
+        try? await Task.sleep(for: .milliseconds(45))
         moveCursor(to: originalCursorLocation, source: eventSource)
-        try? await Task.sleep(for: .milliseconds(50))
+    }
+
+    // MARK: - Helpers de Mission Control y Dock
+
+    private func invokeMissionControlFast(eventSource: CGEventSource?) async {
+        if coreDock.triggerMissionControl() {
+            return
+        }
+        _ = await launchMissionControl(eventSource: eventSource)
+    }
+
+    private func isMissionControlActive() -> Bool {
+        guard AXIsProcessTrusted(),
+              let dockApp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else {
+            return false
+        }
+
+        let dockElement = AXUIElementCreateApplication(dockApp.processIdentifier)
+        var childrenRef: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(dockElement, kAXChildrenAttribute as CFString, &childrenRef)
+        guard error == .success, let children = childrenRef as? [AXUIElement] else {
+            return false
+        }
+
+        for child in children {
+            var identifierRef: CFTypeRef?
+            let idError = AXUIElementCopyAttributeValue(child, kAXIdentifierAttribute as CFString, &identifierRef)
+            if idError == .success, let identifier = identifierRef as? String, identifier == "mc" {
+                return true
+            }
+        }
+        return false
     }
 
     private func launchMissionControl(eventSource: CGEventSource?) async -> Bool {
@@ -110,6 +139,8 @@ final class MissionControlLauncherService {
         postControlUpArrow(source: eventSource)
         return true
     }
+
+    // MARK: - Helpers de cursor y teclado
 
     private func displayBounds(containing point: CGPoint) -> CGRect {
         var displayId: CGDirectDisplayID = CGMainDisplayID()

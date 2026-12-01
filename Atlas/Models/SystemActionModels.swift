@@ -30,11 +30,26 @@ enum SystemActionKind: String, Codable, CaseIterable, Hashable, Sendable, Identi
     case lockScreen
     case toggleDarkMode
 
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let rawValue = try container.decode(String.self)
+        if let value = SystemActionKind(rawValue: rawValue) {
+            self = value
+        } else if rawValue == "missionControlDrag" || rawValue == "missionControlCursorJump" {
+            self = .missionControl
+        } else {
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "Cannot initialize SystemActionKind from invalid String value \(rawValue)"
+            )
+        }
+    }
+
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
-        case .missionControl: return String(localized: "Mission Control + Mostrar Spaces")
+        case .missionControl: return String(localized: "Mission Control + Spaces")
         case .appExpose: return String(localized: "Exposé de la app actual (ventanas)")
         case .showDesktop: return String(localized: "Mostrar escritorio")
         case .previousSpace: return String(localized: "Space izquierdo")
