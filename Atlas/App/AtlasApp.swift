@@ -86,6 +86,7 @@ final class AtlasMenuBarController {
     private let feedbackHudController = SequenceFeedbackHudController()
     private let settingsWindowController = ShortcutSequencesWindowController()
     private var wakeObserver: NSObjectProtocol?
+    private var appActiveObserver: NSObjectProtocol?
 
     private(set) var isAtlasActive = true
     private(set) var isMenuBarIconVisible = true
@@ -152,6 +153,7 @@ final class AtlasMenuBarController {
         let shouldBeActive = UserDefaults.standard.bool(forKey: PreferenceKey.atlasActive)
         setAtlasActive(shouldBeActive)
         observeSystemWake()
+        observeAppActivation()
     }
 
     func openSettingsWindow() {
@@ -162,6 +164,10 @@ final class AtlasMenuBarController {
 
     func refreshPermissions() {
         hasAccessibilityPermission = missionControlLauncherService.isAccessibilityGranted
+        if isAtlasActive && hasAccessibilityPermission && !globalShortcutMonitor.isRunning {
+            startShortcutMonitorIfPossible()
+            syncMonitors(with: automationStore.automations)
+        }
     }
 
     func refreshLaunchAtLoginStatus() {
@@ -211,6 +217,7 @@ final class AtlasMenuBarController {
             syncMonitors(with: automationStore.automations)
         } else {
             globalShortcutMonitor.isKeyboardShortcutsEnabled = false
+            globalShortcutMonitor.stop()
             trackpadMonitor.stopMonitoring()
         }
     }
@@ -269,6 +276,9 @@ final class AtlasMenuBarController {
         systemActionService.stopObserving()
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+        }
+        if let appActiveObserver {
+            NotificationCenter.default.removeObserver(appActiveObserver)
         }
         NSApp.terminate(nil)
     }
@@ -402,6 +412,18 @@ final class AtlasMenuBarController {
                     self.startTrackpadMonitorIfPossible()
                     self.syncMonitors(with: self.automationStore.automations)
                 }
+            }
+        }
+    }
+
+    private func observeAppActivation() {
+        appActiveObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshPermissions()
             }
         }
     }

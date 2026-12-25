@@ -478,4 +478,65 @@ struct AtlasAutomationTests {
         #expect(groupedActions.contains(.nextTab))
         #expect(groupedActions.contains(.previousTab))
     }
+
+    // MARK: - 9. Resiliencia ante archivos dañados
+
+    @Test("Si automations.json está dañado, se guarda una copia en Backups antes de restaurar el valor por defecto")
+    func corruptedAutomationsFileIsBackedUpBeforeRecovery() throws {
+        let tempFolder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("atlas-corrupted-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempFolder) }
+
+        let corruptedContent = "{ esto no es json valido"
+        let storageUrl = tempFolder.appendingPathComponent("automations.json")
+        try Data(corruptedContent.utf8).write(to: storageUrl)
+
+        let store = AutomationStore(storageFolderUrl: tempFolder)
+        #expect(store.automations.count == 1)
+
+        let backupsFolder = tempFolder.appendingPathComponent("Backups", isDirectory: true)
+        let backupFiles = try FileManager.default.contentsOfDirectory(
+            at: backupsFolder,
+            includingPropertiesForKeys: nil
+        )
+        let corruptedBackup = backupFiles.first { $0.lastPathComponent.hasPrefix("corrupted-automations-") }
+        #expect(corruptedBackup != nil)
+
+        if let corruptedBackup {
+            let savedRaw = try String(contentsOf: corruptedBackup, encoding: .utf8)
+            #expect(savedRaw == corruptedContent)
+        }
+    }
+
+    @Test("Un respaldo v3 corrupto devuelve el error de v3 sin confundirlo con formato v2")
+    func corruptedV3BackupReportsV3Error() {
+        let brokenV3Json = """
+        {
+          "version": 3,
+          "exportedAt": "2026-12-25T12:00:00Z",
+          "isAtlasActive": true,
+          "executionSettings": {},
+          "automations": [
+            {
+              "name": "Rota",
+              "appScope": { "allApps": {} },
+              "trigger": { "desconocido": {} }
+            }
+          ]
+        }
+        """
+
+        let store = AutomationStore(isPreview: true)
+        do {
+            _ = try store.decodeBackupData(Data(brokenV3Json.utf8))
+            Issue.record("Debería haber lanzado un error de decodificación")
+        } catch let error as DecodingError {
+            let description = String(describing: error)
+            #expect(!description.contains("isTrackpadGestureEnabled"))
+            #expect(description.contains("AutomationTrigger"))
+        } catch {
+            Issue.record("Error inesperado: \(error)")
+        }
+    }
 }

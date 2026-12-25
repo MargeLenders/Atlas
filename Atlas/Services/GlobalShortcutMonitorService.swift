@@ -17,7 +17,18 @@ final class GlobalShortcutMonitorService {
     private var runLoopSource: CFRunLoopSource?
     private var activeEntries: [RegisteredShortcutEntry] = []
     private var onTrigger: ((ShortcutSequence) -> Void)?
-    private var shouldSwallowNextLeftMouseUp = false
+    private var swallowedLeftMouseDownTime: TimeInterval?
+    private let maxSwallowMouseUpWindowSeconds: TimeInterval = 2.0
+
+    deinit {
+        if let tap = eventTap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+        }
+        if let source = runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        }
+    }
 
     var onLeftMouseDown: (() -> Bool)?
     var isKeyboardShortcutsEnabled = true
@@ -124,6 +135,7 @@ final class GlobalShortcutMonitorService {
         }
         eventTap = nil
         runLoopSource = nil
+        swallowedLeftMouseDownTime = nil
         isRunning = false
     }
 
@@ -141,16 +153,19 @@ final class GlobalShortcutMonitorService {
 
         if type == .leftMouseDown {
             if onLeftMouseDown?() == true {
-                shouldSwallowNextLeftMouseUp = true
+                swallowedLeftMouseDownTime = ProcessInfo.processInfo.systemUptime
                 return nil
             }
+            swallowedLeftMouseDownTime = nil
             return Unmanaged.passUnretained(event)
         }
 
         if type == .leftMouseUp {
-            if shouldSwallowNextLeftMouseUp {
-                shouldSwallowNextLeftMouseUp = false
-                return nil
+            if let downTime = swallowedLeftMouseDownTime {
+                swallowedLeftMouseDownTime = nil
+                if (ProcessInfo.processInfo.systemUptime - downTime) <= maxSwallowMouseUpWindowSeconds {
+                    return nil
+                }
             }
             return Unmanaged.passUnretained(event)
         }

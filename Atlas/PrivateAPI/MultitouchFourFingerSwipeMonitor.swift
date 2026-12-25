@@ -565,6 +565,7 @@ final class MultitouchFourFingerSwipeMonitor: TrackpadGestureMonitoring {
     private let frameworkPath = "/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport"
 
     private var frameworkHandle: UnsafeMutableRawPointer?
+    private var retainedDeviceList: CFArray?
     private var activeDevices: [MTDeviceRef] = []
 
     private var deviceCreateList: MTDeviceCreateListFunction?
@@ -581,6 +582,13 @@ final class MultitouchFourFingerSwipeMonitor: TrackpadGestureMonitoring {
     }
 
     deinit {
+        MultitouchGestureProcessor.shared.setCallback(nil)
+        for device in activeDevices {
+            unregisterCallback?(device, multitouchContactCallback)
+            deviceStop?(device)
+        }
+        activeDevices.removeAll()
+        retainedDeviceList = nil
         if let handle = frameworkHandle {
             dlclose(handle)
         }
@@ -631,6 +639,7 @@ final class MultitouchFourFingerSwipeMonitor: TrackpadGestureMonitoring {
             startedDevices.append(device)
         }
 
+        retainedDeviceList = startedDevices.isEmpty ? nil : cfArray
         activeDevices = startedDevices
         isMonitoring = !startedDevices.isEmpty
         logger.info("Monitor multitouch iniciado en \(startedDevices.count) trackpad(s).")
@@ -641,6 +650,7 @@ final class MultitouchFourFingerSwipeMonitor: TrackpadGestureMonitoring {
         MultitouchGestureProcessor.shared.setCallback(nil)
 
         guard !activeDevices.isEmpty else {
+            retainedDeviceList = nil
             isMonitoring = false
             return
         }
@@ -651,6 +661,7 @@ final class MultitouchFourFingerSwipeMonitor: TrackpadGestureMonitoring {
         }
 
         activeDevices.removeAll()
+        retainedDeviceList = nil
         isMonitoring = false
         logger.info("Monitor multitouch detenido.")
     }

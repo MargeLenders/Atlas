@@ -18,10 +18,11 @@ final class AutomationStore {
     private let storageUrl: URL
 
     private let isPreview: Bool
+    private var isLoadingInitialState = false
 
     var automations: [AtlasAutomation] = [] {
         didSet {
-            if !isPreview {
+            if !isPreview && !isLoadingInitialState {
                 persistAutomations()
             }
             onAutomationsChanged?(automations)
@@ -38,14 +39,21 @@ final class AutomationStore {
 
     var onAutomationsChanged: (([AtlasAutomation]) -> Void)?
 
-    init(isPreview: Bool = false, previewAutomations: [AtlasAutomation] = []) {
+    init(
+        isPreview: Bool = false,
+        previewAutomations: [AtlasAutomation] = [],
+        storageFolderUrl: URL? = nil
+    ) {
         self.isPreview = isPreview
-        let appSupportUrl = FileManager.default.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first ?? FileManager.default.temporaryDirectory
-
-        self.atlasFolderUrl = appSupportUrl.appendingPathComponent("Atlas", isDirectory: true)
+        if let storageFolderUrl {
+            self.atlasFolderUrl = storageFolderUrl
+        } else {
+            let appSupportUrl = FileManager.default.urls(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask
+            ).first ?? FileManager.default.temporaryDirectory
+            self.atlasFolderUrl = appSupportUrl.appendingPathComponent("Atlas", isDirectory: true)
+        }
         self.storageUrl = atlasFolderUrl.appendingPathComponent("automations.json")
 
         if isPreview {
@@ -230,6 +238,10 @@ final class AutomationStore {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
 
+        if Self.looksLikeUnifiedBackup(data) {
+            return try decoder.decode(AtlasUnifiedBackupPayload.self, from: data)
+        }
+
         if let unified = try? decoder.decode(AtlasUnifiedBackupPayload.self, from: data) {
             return unified
         }
@@ -246,6 +258,16 @@ final class AutomationStore {
             executionSettings: executionSettings,
             automations: migrated
         )
+    }
+
+    private static func looksLikeUnifiedBackup(_ data: Data) -> Bool {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return false
+        }
+        if let version = object["version"] as? Int, version >= 3 {
+            return true
+        }
+        return object["automations"] != nil
     }
 
     /// Guarda una copia de seguridad automática local antes de restaurar un archivo externo.
@@ -274,10 +296,13 @@ final class AutomationStore {
             do {
                 let data = try Data(contentsOf: storageUrl)
                 let decoded = try JSONDecoder().decode([AtlasAutomation].self, from: data)
+                isLoadingInitialState = true
                 self.automations = decoded
+                isLoadingInitialState = false
                 return
             } catch {
                 logger.error("No se pudieron cargar las automatizaciones guardadas: \(error.localizedDescription)")
+                backupCorruptedAutomationsFile()
             }
         }
 
@@ -293,6 +318,25 @@ final class AutomationStore {
             logger.info("Migradas \(migrated.count) automatizaciones desde el formato anterior.")
         } else {
             self.automations = [.defaultMissionControlAutomation()]
+        }
+    }
+
+    private func backupCorruptedAutomationsFile() {
+        do {
+            let backupsFolderUrl = atlasFolderUrl.appendingPathComponent("Backups", isDirectory: true)
+            try FileManager.default.createDirectory(at: backupsFolderUrl, withIntermediateDirectories: true)
+
+            let formatter = DateFormatter()
+            formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+            let backupUrl = backupsFolderUrl.appendingPathComponent("corrupted-automations-\(formatter.string(from: Date())).json")
+
+            if FileManager.default.fileExists(atPath: backupUrl.path) {
+                try FileManager.default.removeItem(at: backupUrl)
+            }
+            try FileManager.default.copyItem(at: storageUrl, to: backupUrl)
+            logger.warning("Se respaldó automations.json dañado en \(backupUrl.lastPathComponent)")
+        } catch {
+            logger.error("No se pudo respaldar automations.json dañado: \(error.localizedDescription)")
         }
     }
 
