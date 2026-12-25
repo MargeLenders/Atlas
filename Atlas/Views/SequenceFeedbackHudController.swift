@@ -6,6 +6,7 @@ import SwiftUI
 final class SequenceFeedbackHudController {
     private var panel: NSPanel?
     private var dismissTask: Task<Void, Never>?
+    private var currentToastId = UUID()
 
     func showError(title: String, detail: String) {
         NSSound.beep()
@@ -36,6 +37,8 @@ final class SequenceFeedbackHudController {
         durationSeconds: Double
     ) {
         dismissTask?.cancel()
+        let toastId = UUID()
+        currentToastId = toastId
 
         let toastView = SequenceHudToastView(
             systemImage: systemImage,
@@ -93,18 +96,19 @@ final class SequenceFeedbackHudController {
         dismissTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(durationSeconds))
             guard !Task.isCancelled else { return }
-            self?.hide()
+            self?.hide(toastId: toastId)
         }
     }
 
-    private func hide() {
-        guard let panel else { return }
+    private func hide(toastId: UUID) {
+        guard let panel, currentToastId == toastId else { return }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.22
             panel.animator().alphaValue = 0
         } completionHandler: { [weak self] in
             Task { @MainActor [weak self] in
-                self?.panel?.orderOut(nil)
+                guard let self, self.currentToastId == toastId else { return }
+                self.panel?.orderOut(nil)
             }
         }
     }

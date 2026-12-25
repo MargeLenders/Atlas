@@ -42,6 +42,18 @@ struct AutomationInspectorView: View {
             bottomTestBar
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .onDrop(of: [.text], isTargeted: nil) { _ in
+            draggedStepId = nil
+            return false
+        }
+        .onHover { _ in
+            if draggedStepId != nil && NSEvent.pressedMouseButtons == 0 {
+                draggedStepId = nil
+            }
+        }
+        .onDisappear {
+            draggedStepId = nil
+        }
         .sheet(isPresented: $isAddingMenuStep) {
             LiveMenuPickerSheet(
                 appScope: automation.appScope,
@@ -868,7 +880,7 @@ struct AutomationInspectorView: View {
 
                 case .launchOrToggleApp:
                     Button("Cambiar app…") {
-                        pickAppForStep(at: idx)
+                        pickAppForStep(stepId: stepId)
                     }
                     .controlSize(.small)
                 }
@@ -911,10 +923,6 @@ struct AutomationInspectorView: View {
     }
 
     private func handleStepEditTap(_ step: SequenceStep) {
-        if case .menuAction = step.kind, !expandedStepIds.contains(step.id) {
-            editingMenuStepId = step.id
-            return
-        }
         if expandedStepIds.contains(step.id) {
             expandedStepIds.remove(step.id)
         } else {
@@ -980,56 +988,53 @@ struct AutomationInspectorView: View {
     // MARK: - Helpers de apps
 
     private func chooseAppFromDisk() {
-        let panel = NSOpenPanel()
-        panel.title = "Elegir aplicación"
-        panel.allowedContentTypes = [.application]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-
-        guard panel.runModal() == .OK, let appUrl = panel.url else { return }
-        let bundle = Bundle(url: appUrl)
-        let bundleId = bundle?.bundleIdentifier ?? appUrl.path
-        let appName = (bundle?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
-            ?? (bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String)
-            ?? appUrl.deletingPathExtension().lastPathComponent
-        automation.appScope = .specificApp(bundleIdentifier: bundleId, appName: appName)
+        guard let chosen = AtlasAppFilePicker.chooseApplication(title: String(localized: "Elegir aplicación")) else {
+            return
+        }
+        automation.appScope = .specificApp(bundleIdentifier: chosen.bundleIdentifier, appName: chosen.appName)
     }
 
     private func addLaunchAppStep() {
-        let panel = NSOpenPanel()
-        panel.title = "Elegir app para abrir o alternar"
-        panel.allowedContentTypes = [.application]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-
-        guard panel.runModal() == .OK, let appUrl = panel.url else { return }
-        let bundle = Bundle(url: appUrl)
-        let bundleId = bundle?.bundleIdentifier ?? appUrl.path
-        let appName = (bundle?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
-            ?? (bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String)
-            ?? appUrl.deletingPathExtension().lastPathComponent
+        guard let chosen = AtlasAppFilePicker.chooseApplication(title: String(localized: "Elegir app para abrir o alternar")) else {
+            return
+        }
         automation.steps.append(
-            SequenceStep(kind: .launchOrToggleApp(bundleIdentifier: bundleId, appName: appName))
+            SequenceStep(kind: .launchOrToggleApp(bundleIdentifier: chosen.bundleIdentifier, appName: chosen.appName))
         )
     }
 
-    private func pickAppForStep(at index: Int) {
-        let panel = NSOpenPanel()
-        panel.title = "Elegir app"
-        panel.allowedContentTypes = [.application]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+    private func pickAppForStep(stepId: UUID) {
+        guard let chosen = AtlasAppFilePicker.chooseApplication(title: String(localized: "Elegir app")),
+              let idx = automation.steps.firstIndex(where: { $0.id == stepId }) else {
+            return
+        }
+        automation.steps[idx].kind = .launchOrToggleApp(bundleIdentifier: chosen.bundleIdentifier, appName: chosen.appName)
+    }
+}
 
-        guard panel.runModal() == .OK, let appUrl = panel.url else { return }
-        let bundle = Bundle(url: appUrl)
-        let bundleId = bundle?.bundleIdentifier ?? appUrl.path
-        let appName = (bundle?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
-            ?? (bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String)
-            ?? appUrl.deletingPathExtension().lastPathComponent
-        automation.steps[index].kind = .launchOrToggleApp(bundleIdentifier: bundleId, appName: appName)
+/// Caché ligera en memoria para evitar consultas repetidas a LaunchServices al redibujar la UI.
+@MainActor
+private enum AtlasAppIconCache {
+    private static let cache = NSCache<NSString, NSImage>()
+
+    static func icon(for bundleIdentifier: String) -> NSImage? {
+        let key = bundleIdentifier as NSString
+        if let cached = cache.object(forKey: key) {
+            return cached
+        }
+        let resolved: NSImage?
+        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).first,
+           let icon = running.icon {
+            resolved = icon
+        } else if let appUrl = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) {
+            resolved = NSWorkspace.shared.icon(forFile: appUrl.path)
+        } else {
+            resolved = nil
+        }
+        if let resolved {
+            cache.setObject(resolved, forKey: key)
+        }
+        return resolved
     }
 }
 
@@ -1046,7 +1051,7 @@ struct AtlasAppScopeIcon: View {
                 .foregroundStyle(.secondary)
                 .frame(width: size, height: size)
         case .specificApp(let bundleId, _):
-            if let icon = appIcon(for: bundleId) {
+            if let icon = AtlasAppIconCache.icon(for: bundleId) {
                 Image(nsImage: icon)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
@@ -1058,17 +1063,6 @@ struct AtlasAppScopeIcon: View {
                     .frame(width: size, height: size)
             }
         }
-    }
-
-    private func appIcon(for bundleIdentifier: String) -> NSImage? {
-        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).first,
-           let icon = running.icon {
-            return icon
-        }
-        if let appUrl = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) {
-            return NSWorkspace.shared.icon(forFile: appUrl.path)
-        }
-        return nil
     }
 }
 

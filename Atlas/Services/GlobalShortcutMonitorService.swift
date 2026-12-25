@@ -70,23 +70,6 @@ final class GlobalShortcutMonitorService {
         return installEventTap()
     }
 
-    func updateSequences(_ sequences: [ShortcutSequence]) {
-        activeEntries = sequences
-            .filter { $0.isEnabled && $0.trigger != nil && !$0.steps.isEmpty }
-            .map { RegisteredShortcutEntry(sequence: $0, excludedBundleIdentifiers: []) }
-    }
-
-    @discardableResult
-    func start(
-        sequences: [ShortcutSequence],
-        onTrigger: @escaping (ShortcutSequence) -> Void
-    ) -> Bool {
-        stop()
-        updateSequences(sequences)
-        self.onTrigger = onTrigger
-        return installEventTap()
-    }
-
     private func installEventTap() -> Bool {
 
         let eventMask =

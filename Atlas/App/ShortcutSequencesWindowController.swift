@@ -39,6 +39,6 @@ final class ShortcutSequencesWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        boundController?.setRecordingShortcut(false)
+        boundController?.resetShortcutRecordingState()
     }
 }

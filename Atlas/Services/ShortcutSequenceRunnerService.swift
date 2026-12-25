@@ -18,7 +18,6 @@ enum SequenceExecutionResult: Sendable {
 @MainActor
 final class ShortcutSequenceRunnerService {
     private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "ShortcutSequenceRunner")
-    private let automaticInterStepDelayMs = 140
     private var isRunning = false
 
     func run(
@@ -352,19 +351,6 @@ final class ShortcutSequenceRunnerService {
         let result = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
         guard result == .success else { return nil }
         return value as? Bool
-    }
-
-    func sendKeystroke(
-        _ keyCombo: KeyCombo,
-        activateTargetScope: AppScope? = nil
-    ) async -> Bool {
-        if let scope = activateTargetScope,
-           case .specificApp(let bundleIdentifier, _) = scope,
-           let runningApp = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).first {
-            runningApp.activate(options: [])
-            try? await Task.sleep(for: .milliseconds(240))
-        }
-        return postKeystroke(keyCombo: keyCombo)
     }
 
     private func postKeystroke(keyCombo: KeyCombo) -> Bool {

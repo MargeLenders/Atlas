@@ -467,6 +467,27 @@ struct AtlasAutomationTests {
         #expect(otherAppCopy?.name == original.name)
         #expect(otherAppCopy?.trigger == original.trigger)
         #expect(otherAppCopy?.steps.first?.id != original.steps.first?.id)
+
+        // Duplicar hacia la misma app limpia el atajo y añade "(copia)"
+        let sameTargetCopy = store.duplicateAutomation(id: original.id, targetAppScope: original.appScope)
+        #expect(sameTargetCopy?.name == "Cerrar pestaña (copia)")
+        #expect(sameTargetCopy?.trigger == .keyboard(keyCombo: nil))
+
+        // Duplicar una regla global con exclusiones hacia una app específica limpia las exclusiones
+        let globalWithExclusions = AtlasAutomation(
+            name: "Global con exclusión",
+            appScope: .allApps,
+            excludedApps: [ExcludedApp(bundleIdentifier: "com.apple.Safari", appName: "Safari")],
+            trigger: .gesture(gesture: .threeFingerTap),
+            isEnabled: true,
+            steps: [SequenceStep(kind: .systemAction(action: .mediaPlayPause))]
+        )
+        store.automations.append(globalWithExclusions)
+        let specificFromGlobal = store.duplicateAutomation(id: globalWithExclusions.id, targetAppScope: finderScope)
+        #expect(specificFromGlobal?.excludedApps.isEmpty == true)
+
+        // uniqueAppsCount solo cuenta apps específicas (no cuenta "Todas las apps")
+        #expect(store.uniqueAppsCount == 2)
     }
 
     @Test("Todas las acciones del sistema están agrupadas y las de navegación existen")

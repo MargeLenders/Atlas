@@ -92,8 +92,7 @@ final class AutomationStore {
     }
 
     var uniqueAppsCount: Int {
-        let keys = Set(automations.map(\.appScope.groupKey))
-        return keys.count
+        Set(automations.compactMap(\.appScope.bundleIdentifier)).count
     }
 
     @discardableResult
@@ -139,9 +138,12 @@ final class AutomationStore {
         }
         var copy = original
         copy.id = UUID()
-        if let targetAppScope {
+        if let targetAppScope, targetAppScope != original.appScope {
             copy.appScope = targetAppScope
             copy.name = original.name
+            if case .specificApp = targetAppScope {
+                copy.excludedApps = []
+            }
         } else {
             copy.name = "\(original.name) (copia)"
             if case .keyboard = copy.trigger {

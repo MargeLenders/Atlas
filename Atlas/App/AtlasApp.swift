@@ -87,6 +87,7 @@ final class AtlasMenuBarController {
     private let settingsWindowController = ShortcutSequencesWindowController()
     private var wakeObserver: NSObjectProtocol?
     private var appActiveObserver: NSObjectProtocol?
+    private var activeShortcutRecorderCount = 0
 
     private(set) var isAtlasActive = true
     private(set) var isMenuBarIconVisible = true
@@ -194,7 +195,17 @@ final class AtlasMenuBarController {
     }
 
     func setRecordingShortcut(_ isRecording: Bool) {
-        globalShortcutMonitor.isPausedForRecording = isRecording
+        if isRecording {
+            activeShortcutRecorderCount += 1
+        } else {
+            activeShortcutRecorderCount = max(0, activeShortcutRecorderCount - 1)
+        }
+        globalShortcutMonitor.isPausedForRecording = activeShortcutRecorderCount > 0
+    }
+
+    func resetShortcutRecordingState() {
+        activeShortcutRecorderCount = 0
+        globalShortcutMonitor.isPausedForRecording = false
     }
 
     func setMenuBarIconVisible(_ visible: Bool) {
@@ -229,13 +240,6 @@ final class AtlasMenuBarController {
 
     func testAutomation(_ automation: AtlasAutomation) {
         runAutomation(automation, activateTargetApp: true, showSuccessFeedback: true)
-    }
-
-    func triggerNow() {
-        refreshPermissions()
-        Task { @MainActor in
-            await missionControlLauncherService.runSequence()
-        }
     }
 
     func exportBackupData() throws -> Data {
