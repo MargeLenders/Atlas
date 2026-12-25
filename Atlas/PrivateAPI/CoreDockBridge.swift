@@ -6,7 +6,7 @@ import OSLog
 /// Puente dinámico a `CoreDockSendNotification` dentro de `ApplicationServices.framework`.
 /// Se carga en tiempo de ejecución con `dlopen`/`dlsym`; si falla, `isAvailable` es `false`
 /// y Atlas usa el respaldo oficial (`Mission Control.app`).
-final class CoreDockBridge: CoreDockControlling, @unchecked Sendable {
+nonisolated final class CoreDockBridge: CoreDockControlling, @unchecked Sendable {
     private typealias CoreDockSendNotificationFn = @convention(c) (CFString) -> Int32
 
     private let logger = Logger(subsystem: "com.jadeOsprey.Atlas", category: "CoreDockBridge")
@@ -51,7 +51,8 @@ final class CoreDockBridge: CoreDockControlling, @unchecked Sendable {
         }
         let status = sendNotificationFn("com.apple.expose.awake" as CFString)
         if status != 0 {
-            logger.debug("CoreDockSendNotification devolvió código \(status).")
+            logger.warning("CoreDockSendNotification devolvió código \(status); se usará el respaldo oficial.")
+            return false
         }
         return true
     }

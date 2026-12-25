@@ -71,8 +71,8 @@ nonisolated private final class MultitouchGestureProcessor: @unchecked Sendable 
     private let maxTapDurationSeconds: TimeInterval = 0.30
     private let maxTapCentroidDrift: CGFloat = 0.045
     private let tapCooldownSeconds: TimeInterval = 0.30
-    private let doubleTapMaxIntervalSeconds: TimeInterval = 0.34
-    private let singleTapDelayWhenDoubleEnabledSeconds: TimeInterval = 0.28
+    private let doubleTapMaxIntervalSeconds: TimeInterval = 0.32
+    private let singleTapDelayWhenDoubleEnabledSeconds: TimeInterval = 0.33
 
     private let cornerZoneMargin: CGFloat = 0.22
     private let maxCornerTapDurationSeconds: TimeInterval = 0.25
@@ -83,39 +83,62 @@ nonisolated private final class MultitouchGestureProcessor: @unchecked Sendable 
     private let maxTipTapDurationSeconds: TimeInterval = 0.30
     private let tipTapCooldownSeconds: TimeInterval = 0.22
 
+    private struct DeviceSessionState {
+        var sessionStartTime: TimeInterval = 0
+        var peakFingerCount = 0
+        var tapReferenceCentroid: CGPoint?
+        var maxTapDrift: CGFloat = 0
+        var hasTriggeredInCurrentSession = false
+
+        var activeSingleFingerCorner: TrackpadCorner?
+
+        var swipeFingerCount = 0
+        var swipeStartCentroid: CGPoint?
+        var fiveFingerStartRadius: CGFloat?
+
+        var restingState: RestingState?
+        var pendingTipTap: PendingTipTap?
+
+        var lastTapRecord: LastTapRecord?
+        var pendingSingleTapWorkItem: DispatchWorkItem?
+        var pendingSingleTapToken: UUID?
+
+        var lastTriggerTime: TimeInterval = 0
+
+        mutating func resetSession() {
+            sessionStartTime = 0
+            peakFingerCount = 0
+            tapReferenceCentroid = nil
+            maxTapDrift = 0
+            hasTriggeredInCurrentSession = false
+            activeSingleFingerCorner = nil
+            swipeFingerCount = 0
+            swipeStartCentroid = nil
+            fiveFingerStartRadius = nil
+            restingState = nil
+            pendingTipTap = nil
+        }
+
+        mutating func cancelPendingSingleTap() {
+            pendingSingleTapWorkItem?.cancel()
+            pendingSingleTapWorkItem = nil
+            pendingSingleTapToken = nil
+        }
+    }
+
     private let lock = NSLock()
     private var onGesture: (@Sendable (TrackpadGestureKind) -> Void)?
     private var enabledGestures: Set<TrackpadGestureKind> = []
-
-    // Estado de la sesión actual (mientras haya al menos 1 dedo tocando)
-    private var sessionStartTime: TimeInterval = 0
-    private var peakFingerCount = 0
-    private var tapReferenceCentroid: CGPoint?
-    private var maxTapDrift: CGFloat = 0
-    private var hasTriggeredInCurrentSession = false
-
-    private var activeSingleFingerCorner: TrackpadCorner?
-
-    private var swipeFingerCount = 0
-    private var swipeStartCentroid: CGPoint?
-    private var fiveFingerStartRadius: CGFloat?
-
-    private var restingState: RestingState?
-    private var pendingTipTap: PendingTipTap?
-
-    private var lastTapRecord: LastTapRecord?
-    private var pendingSingleTapWorkItem: DispatchWorkItem?
+    private var deviceStates: [UInt: DeviceSessionState] = [:]
     private let tapDelayQueue = DispatchQueue(label: "com.jadeOsprey.Atlas.multitouch.tapDelay")
-
-    private var lastTriggerTime: TimeInterval = 0
 
     func setCallback(_ callback: (@Sendable (TrackpadGestureKind) -> Void)?) {
         lock.lock()
         onGesture = callback
-        pendingSingleTapWorkItem?.cancel()
-        pendingSingleTapWorkItem = nil
-        lastTapRecord = nil
-        resetSessionLocked()
+        for key in deviceStates.keys {
+            deviceStates[key]?.cancelPendingSingleTap()
+        }
+        deviceStates.removeAll()
         lock.unlock()
     }
 
@@ -127,48 +150,59 @@ nonisolated private final class MultitouchGestureProcessor: @unchecked Sendable 
 
     func currentSingleFingerCorner() -> TrackpadCorner? {
         lock.lock()
-        let corner = activeSingleFingerCorner
+        let corner = deviceStates.values.compactMap(\.activeSingleFingerCorner).first
         lock.unlock()
         return corner
     }
 
     func markPhysicalClickHandled() {
         lock.lock()
-        hasTriggeredInCurrentSession = true
-        lastTriggerTime = ProcessInfo.processInfo.systemUptime
+        let now = ProcessInfo.processInfo.systemUptime
+        for key in deviceStates.keys where deviceStates[key]?.activeSingleFingerCorner != nil {
+            deviceStates[key]?.hasTriggeredInCurrentSession = true
+            deviceStates[key]?.lastTriggerTime = now
+            deviceStates[key]?.cancelPendingSingleTap()
+        }
         lock.unlock()
     }
 
-    func processFrame(touchesPointer: UnsafeRawPointer?, count: Int) {
+    func processFrame(device: MTDeviceRef?, touchesPointer: UnsafeRawPointer?, count: Int) {
         var activeContacts: [CGPoint] = []
         if let touchesPointer, count > 0 {
             activeContacts.reserveCapacity(count)
             for index in 0..<count {
                 let baseOffset = index * touchStrideBytes
-                let state = touchesPointer.load(fromByteOffset: baseOffset + stateByteOffset, as: Int32.self)
+                let state = touchesPointer.loadUnaligned(fromByteOffset: baseOffset + stateByteOffset, as: Int32.self)
                 // Estados 4 (makeTouch) y 5 (touching) indican contacto real sobre el trackpad
                 if state == 4 || state == 5 {
-                    let posX = touchesPointer.load(fromByteOffset: baseOffset + normalizedPosXByteOffset, as: Float.self)
-                    let posY = touchesPointer.load(fromByteOffset: baseOffset + normalizedPosYByteOffset, as: Float.self)
+                    let posX = touchesPointer.loadUnaligned(fromByteOffset: baseOffset + normalizedPosXByteOffset, as: Float.self)
+                    let posY = touchesPointer.loadUnaligned(fromByteOffset: baseOffset + normalizedPosYByteOffset, as: Float.self)
                     activeContacts.append(CGPoint(x: CGFloat(posX), y: CGFloat(posY)))
                 }
             }
         }
 
+        let deviceKey = device.map { UInt(bitPattern: $0) } ?? 0
         let now = ProcessInfo.processInfo.systemUptime
         var gestureToFire: TrackpadGestureKind?
         var callbackToInvoke: (@Sendable (TrackpadGestureKind) -> Void)?
 
         lock.lock()
+        var session = deviceStates[deviceKey] ?? DeviceSessionState()
         let activeCount = activeContacts.count
 
         if activeCount == 0 {
             // Al levantar todos los dedos, evaluamos Tap simple, Doble Tap o Tap en esquina
-            gestureToFire = evaluateTapOnReleaseLocked(now: now)
+            gestureToFire = evaluateTapOnReleaseLocked(
+                session: &session,
+                deviceKey: deviceKey,
+                now: now
+            )
             if gestureToFire != nil {
                 callbackToInvoke = onGesture
             }
-            resetSessionLocked()
+            session.resetSession()
+            deviceStates[deviceKey] = session
             lock.unlock()
 
             if let gestureToFire {
@@ -181,69 +215,82 @@ nonisolated private final class MultitouchGestureProcessor: @unchecked Sendable 
 
         // Actualizar esquina activa cuando hay exactamente 1 dedo (para Click/Tap en esquinas)
         if activeCount == 1 {
-            activeSingleFingerCorner = cornerForPoint(activeContacts[0])
+            session.activeSingleFingerCorner = cornerForPoint(activeContacts[0])
         } else {
-            activeSingleFingerCorner = nil
+            session.activeSingleFingerCorner = nil
         }
 
-        if sessionStartTime == 0 {
-            sessionStartTime = now
-            tapReferenceCentroid = centroid
-            maxTapDrift = 0
+        if session.sessionStartTime == 0 {
+            session.sessionStartTime = now
+            session.tapReferenceCentroid = centroid
+            session.maxTapDrift = 0
         }
 
-        if activeCount > peakFingerCount {
-            peakFingerCount = activeCount
-            tapReferenceCentroid = centroid
-            maxTapDrift = 0
-        } else if activeCount == peakFingerCount, let ref = tapReferenceCentroid {
+        if activeCount > session.peakFingerCount {
+            session.peakFingerCount = activeCount
+            session.tapReferenceCentroid = centroid
+            session.maxTapDrift = 0
+        } else if activeCount == session.peakFingerCount, let ref = session.tapReferenceCentroid {
             let drift = hypot(centroid.x - ref.x, centroid.y - ref.y)
-            if drift > maxTapDrift {
-                maxTapDrift = drift
+            if drift > session.maxTapDrift {
+                session.maxTapDrift = drift
             }
         }
 
         // 1. Evaluar TipTap (1 o 2 dedos apoyados + toque breve con un dedo extra a izquierda/derecha)
         if let tipTapGesture = evaluateTipTapLocked(
+            session: &session,
             activeContacts: activeContacts,
             centroid: centroid,
             now: now
         ) {
             gestureToFire = tipTapGesture
-            hasTriggeredInCurrentSession = true
-            lastTriggerTime = now
+            session.hasTriggeredInCurrentSession = true
+            session.lastTriggerTime = now
+            session.cancelPendingSingleTap()
             callbackToInvoke = onGesture
         }
 
-        // 2. Evaluar Pinch de 5 dedos (cerrar / abrir)
-        if gestureToFire == nil, !hasTriggeredInCurrentSession, activeCount == 5 {
+        // 2. Evaluar Pinch de 5 dedos (cerrar / abrir) solo si alguno está habilitado
+        let wantsPinchIn = enabledGestures.contains(.fiveFingerPinchIn)
+        let wantsPinchOut = enabledGestures.contains(.fiveFingerPinchOut)
+        if gestureToFire == nil,
+           !session.hasTriggeredInCurrentSession,
+           activeCount == 5,
+           (wantsPinchIn || wantsPinchOut) {
             let avgRadius = computeAverageRadius(of: activeContacts, around: centroid)
-            if fiveFingerStartRadius == nil {
-                fiveFingerStartRadius = avgRadius
-            } else if let startRadius = fiveFingerStartRadius, (now - lastTriggerTime) >= pinchCooldownSeconds {
+            if session.fiveFingerStartRadius == nil {
+                session.fiveFingerStartRadius = avgRadius
+            } else if let startRadius = session.fiveFingerStartRadius,
+                      (now - session.lastTriggerTime) >= pinchCooldownSeconds {
                 let radiusDelta = avgRadius - startRadius
-                if radiusDelta <= -minimumPinchRadiusDelta {
+                if wantsPinchIn && radiusDelta <= -minimumPinchRadiusDelta {
                     gestureToFire = .fiveFingerPinchIn
-                    hasTriggeredInCurrentSession = true
-                    lastTriggerTime = now
+                    session.hasTriggeredInCurrentSession = true
+                    session.lastTriggerTime = now
+                    session.cancelPendingSingleTap()
                     callbackToInvoke = onGesture
-                } else if radiusDelta >= minimumPinchRadiusDelta {
+                } else if wantsPinchOut && radiusDelta >= minimumPinchRadiusDelta {
                     gestureToFire = .fiveFingerPinchOut
-                    hasTriggeredInCurrentSession = true
-                    lastTriggerTime = now
+                    session.hasTriggeredInCurrentSession = true
+                    session.lastTriggerTime = now
+                    session.cancelPendingSingleTap()
                     callbackToInvoke = onGesture
                 }
             }
         } else if activeCount != 5 {
-            fiveFingerStartRadius = nil
+            session.fiveFingerStartRadius = nil
         }
 
-        // 3. Evaluar Swipes de 3, 4 o 5 dedos
-        if gestureToFire == nil, !hasTriggeredInCurrentSession, (activeCount == 3 || activeCount == 4 || activeCount == 5) {
-            if swipeFingerCount != activeCount {
-                swipeFingerCount = activeCount
-                swipeStartCentroid = centroid
-            } else if let start = swipeStartCentroid, (now - lastTriggerTime) >= swipeCooldownSeconds {
+        // 3. Evaluar Swipes de 3, 4 o 5 dedos solo si el gesto resultante está habilitado
+        if gestureToFire == nil,
+           !session.hasTriggeredInCurrentSession,
+           (activeCount == 3 || activeCount == 4 || activeCount == 5) {
+            if session.swipeFingerCount != activeCount {
+                session.swipeFingerCount = activeCount
+                session.swipeStartCentroid = centroid
+            } else if let start = session.swipeStartCentroid,
+                      (now - session.lastTriggerTime) >= swipeCooldownSeconds {
                 let deltaX = centroid.x - start.x
                 let deltaY = centroid.y - start.y
 
@@ -251,19 +298,22 @@ nonisolated private final class MultitouchGestureProcessor: @unchecked Sendable 
                     fingerCount: activeCount,
                     deltaX: deltaX,
                     deltaY: deltaY
-                ) {
+                ),
+                enabledGestures.contains(swipeGesture) {
                     gestureToFire = swipeGesture
-                    hasTriggeredInCurrentSession = true
-                    lastTriggerTime = now
-                    pendingTipTap = nil
+                    session.hasTriggeredInCurrentSession = true
+                    session.lastTriggerTime = now
+                    session.pendingTipTap = nil
+                    session.cancelPendingSingleTap()
                     callbackToInvoke = onGesture
                 }
             }
         } else if activeCount < 3 {
-            swipeFingerCount = 0
-            swipeStartCentroid = nil
+            session.swipeFingerCount = 0
+            session.swipeStartCentroid = nil
         }
 
+        deviceStates[deviceKey] = session
         lock.unlock()
 
         if let gestureToFire {
@@ -271,37 +321,41 @@ nonisolated private final class MultitouchGestureProcessor: @unchecked Sendable 
         }
     }
 
-    private func evaluateTapOnReleaseLocked(now: TimeInterval) -> TrackpadGestureKind? {
-        guard !hasTriggeredInCurrentSession, sessionStartTime > 0 else {
+    private func evaluateTapOnReleaseLocked(
+        session: inout DeviceSessionState,
+        deviceKey: UInt,
+        now: TimeInterval
+    ) -> TrackpadGestureKind? {
+        guard !session.hasTriggeredInCurrentSession, session.sessionStartTime > 0 else {
             return nil
         }
 
-        let duration = now - sessionStartTime
+        let duration = now - session.sessionStartTime
 
         // Caso A: Tap en esquina con 1 dedo
-        if peakFingerCount == 1,
+        if session.peakFingerCount == 1,
            duration <= maxCornerTapDurationSeconds,
-           maxTapDrift <= maxCornerTapDrift,
-           (now - lastTriggerTime) >= tapCooldownSeconds,
-           let tapPoint = tapReferenceCentroid,
+           session.maxTapDrift <= maxCornerTapDrift,
+           (now - session.lastTriggerTime) >= tapCooldownSeconds,
+           let tapPoint = session.tapReferenceCentroid,
            let corner = cornerForPoint(tapPoint) {
             let cornerTapGesture = corner.tapGesture
             if enabledGestures.contains(cornerTapGesture) {
-                lastTriggerTime = now
+                session.lastTriggerTime = now
                 return cornerTapGesture
             }
             return nil
         }
 
         // Caso B: Tap simple o Doble Tap de 2, 3, 4 o 5 dedos
-        guard (2...5).contains(peakFingerCount),
+        guard (2...5).contains(session.peakFingerCount),
               duration <= maxTapDurationSeconds,
-              maxTapDrift <= maxTapCentroidDrift else {
+              session.maxTapDrift <= maxTapCentroidDrift else {
             return nil
         }
 
-        let singleGesture = singleTapGesture(for: peakFingerCount)
-        let doubleGesture = doubleTapGesture(for: peakFingerCount)
+        let singleGesture = singleTapGesture(for: session.peakFingerCount)
+        let doubleGesture = doubleTapGesture(for: session.peakFingerCount)
 
         let hasSingleEnabled = singleGesture.map { enabledGestures.contains($0) } ?? false
         let hasDoubleEnabled = doubleGesture.map { enabledGestures.contains($0) } ?? false
@@ -313,48 +367,61 @@ nonisolated private final class MultitouchGestureProcessor: @unchecked Sendable 
         // ¿Es el segundo toque de un Doble Tap?
         if hasDoubleEnabled,
            let doubleGesture,
-           let previous = lastTapRecord,
-           previous.fingerCount == peakFingerCount,
+           let previous = session.lastTapRecord,
+           previous.fingerCount == session.peakFingerCount,
            (now - previous.timestamp) <= doubleTapMaxIntervalSeconds {
-            pendingSingleTapWorkItem?.cancel()
-            pendingSingleTapWorkItem = nil
-            lastTapRecord = nil
-            lastTriggerTime = now
+            session.cancelPendingSingleTap()
+            session.lastTapRecord = nil
+            session.lastTriggerTime = now
             return doubleGesture
         }
 
         // Primer toque detectado
         if hasDoubleEnabled {
-            lastTapRecord = LastTapRecord(fingerCount: peakFingerCount, timestamp: now)
+            session.lastTapRecord = LastTapRecord(fingerCount: session.peakFingerCount, timestamp: now)
             if hasSingleEnabled, let singleGesture {
-                scheduleDelayedSingleTapLocked(singleGesture)
+                scheduleDelayedSingleTapLocked(singleGesture, session: &session, deviceKey: deviceKey)
             }
             return nil
         }
 
         // Solo Tap simple habilitado (sin Doble Tap para ese número de dedos) -> disparo inmediato sin latencia
-        if hasSingleEnabled, let singleGesture, (now - lastTriggerTime) >= tapCooldownSeconds {
-            lastTriggerTime = now
+        if hasSingleEnabled, let singleGesture, (now - session.lastTriggerTime) >= tapCooldownSeconds {
+            session.lastTriggerTime = now
             return singleGesture
         }
 
         return nil
     }
 
-    private func scheduleDelayedSingleTapLocked(_ gesture: TrackpadGestureKind) {
-        pendingSingleTapWorkItem?.cancel()
+    private func scheduleDelayedSingleTapLocked(
+        _ gesture: TrackpadGestureKind,
+        session: inout DeviceSessionState,
+        deviceKey: UInt
+    ) {
+        session.cancelPendingSingleTap()
+        let token = UUID()
+        session.pendingSingleTapToken = token
+
         let workItem = DispatchWorkItem { [weak self] in
             guard let self else { return }
             var callback: (@Sendable (TrackpadGestureKind) -> Void)?
             self.lock.lock()
-            self.pendingSingleTapWorkItem = nil
-            self.lastTapRecord = nil
-            self.lastTriggerTime = ProcessInfo.processInfo.systemUptime
+            guard var currentSession = self.deviceStates[deviceKey],
+                  currentSession.pendingSingleTapToken == token else {
+                self.lock.unlock()
+                return
+            }
+            currentSession.pendingSingleTapWorkItem = nil
+            currentSession.pendingSingleTapToken = nil
+            currentSession.lastTapRecord = nil
+            currentSession.lastTriggerTime = ProcessInfo.processInfo.systemUptime
+            self.deviceStates[deviceKey] = currentSession
             callback = self.onGesture
             self.lock.unlock()
             callback?(gesture)
         }
-        pendingSingleTapWorkItem = workItem
+        session.pendingSingleTapWorkItem = workItem
         tapDelayQueue.asyncAfter(deadline: .now() + singleTapDelayWhenDoubleEnabledSeconds, execute: workItem)
     }
 
@@ -390,45 +457,62 @@ nonisolated private final class MultitouchGestureProcessor: @unchecked Sendable 
         return nil
     }
 
+    private func isTipTapEnabled(forBaseFingerCount baseCount: Int) -> Bool {
+        if baseCount == 1 {
+            return enabledGestures.contains(.tipTapOneFingerLeft) || enabledGestures.contains(.tipTapOneFingerRight)
+        }
+        if baseCount == 2 {
+            return enabledGestures.contains(.tipTapTwoFingersLeft) || enabledGestures.contains(.tipTapTwoFingersRight)
+        }
+        return false
+    }
+
     private func evaluateTipTapLocked(
+        session: inout DeviceSessionState,
         activeContacts: [CGPoint],
         centroid: CGPoint,
         now: TimeInterval
     ) -> TrackpadGestureKind? {
         let count = activeContacts.count
 
-        if let pending = pendingTipTap, (now - pending.tipDownTime) > maxTipTapDurationSeconds {
-            pendingTipTap = nil
+        if let pending = session.pendingTipTap, (now - pending.tipDownTime) > maxTipTapDurationSeconds {
+            session.pendingTipTap = nil
         }
 
         // Fase 3: El dedo que tocó se levantó y quedaron los dedos apoyados
-        if let pending = pendingTipTap, count == pending.baseFingerCount {
-            pendingTipTap = nil
+        if let pending = session.pendingTipTap, count == pending.baseFingerCount {
+            session.pendingTipTap = nil
             if (now - pending.tipDownTime) <= maxTipTapDurationSeconds,
-               (now - lastTriggerTime) >= tipTapCooldownSeconds {
-                restingState = RestingState(
+               (now - session.lastTriggerTime) >= tipTapCooldownSeconds {
+                let candidateGesture: TrackpadGestureKind
+                if pending.baseFingerCount == 1 {
+                    candidateGesture = pending.isLeft ? .tipTapOneFingerLeft : .tipTapOneFingerRight
+                } else {
+                    candidateGesture = pending.isLeft ? .tipTapTwoFingersLeft : .tipTapTwoFingersRight
+                }
+                guard enabledGestures.contains(candidateGesture) else {
+                    return nil
+                }
+                session.restingState = RestingState(
                     fingerCount: count,
                     sinceTime: now - minRestingSecondsForTipTap,
                     centroid: centroid,
                     positions: activeContacts
                 )
-                if pending.baseFingerCount == 1 {
-                    return pending.isLeft ? .tipTapOneFingerLeft : .tipTapOneFingerRight
-                } else {
-                    return pending.isLeft ? .tipTapTwoFingersLeft : .tipTapTwoFingersRight
-                }
+                return candidateGesture
             }
             return nil
         }
 
         // Fase 2: Estando 1 o 2 dedos apoyados firmemente, apoya un dedo extra
-        if pendingTipTap == nil,
-           let resting = restingState,
+        if session.pendingTipTap == nil,
+           let resting = session.restingState,
+           isTipTapEnabled(forBaseFingerCount: resting.fingerCount),
            count == resting.fingerCount + 1,
            (now - resting.sinceTime) >= minRestingSecondsForTipTap {
             if let tappingFinger = findNewestContact(in: activeContacts, comparedTo: resting.positions) {
                 let isLeft = tappingFinger.x < resting.centroid.x
-                pendingTipTap = PendingTipTap(
+                session.pendingTipTap = PendingTipTap(
                     baseFingerCount: resting.fingerCount,
                     isLeft: isLeft,
                     tipDownTime: now
@@ -437,17 +521,17 @@ nonisolated private final class MultitouchGestureProcessor: @unchecked Sendable 
             return nil
         }
 
-        if let resting = restingState, count > resting.fingerCount + 1 {
-            pendingTipTap = nil
+        if let resting = session.restingState, count > resting.fingerCount + 1 {
+            session.pendingTipTap = nil
             return nil
         }
 
         // Fase 1: Registrar/actualizar 1 o 2 dedos en reposo sobre el trackpad
-        if count == 1 || count == 2 {
-            if let existing = restingState, existing.fingerCount == count {
+        if (count == 1 || count == 2) && isTipTapEnabled(forBaseFingerCount: count) {
+            if let existing = session.restingState, existing.fingerCount == count {
                 let drift = hypot(centroid.x - existing.centroid.x, centroid.y - existing.centroid.y)
                 if drift > maxRestingDriftForTipTap {
-                    restingState = RestingState(
+                    session.restingState = RestingState(
                         fingerCount: count,
                         sinceTime: now,
                         centroid: centroid,
@@ -455,7 +539,7 @@ nonisolated private final class MultitouchGestureProcessor: @unchecked Sendable 
                     )
                 }
             } else {
-                restingState = RestingState(
+                session.restingState = RestingState(
                     fingerCount: count,
                     sinceTime: now,
                     centroid: centroid,
@@ -532,23 +616,11 @@ nonisolated private final class MultitouchGestureProcessor: @unchecked Sendable 
         return total / CGFloat(points.count)
     }
 
-    private func resetSessionLocked() {
-        sessionStartTime = 0
-        peakFingerCount = 0
-        tapReferenceCentroid = nil
-        maxTapDrift = 0
-        hasTriggeredInCurrentSession = false
-        activeSingleFingerCorner = nil
-        swipeFingerCount = 0
-        swipeStartCentroid = nil
-        fiveFingerStartRadius = nil
-        restingState = nil
-        pendingTipTap = nil
-    }
 }
 
-private let multitouchContactCallback: MTContactCallbackFunction = { _, touchesPointer, count, _, _ in
+private let multitouchContactCallback: MTContactCallbackFunction = { device, touchesPointer, count, _, _ in
     MultitouchGestureProcessor.shared.processFrame(
+        device: device,
         touchesPointer: touchesPointer,
         count: Int(count)
     )
@@ -565,6 +637,7 @@ final class MultitouchFourFingerSwipeMonitor: TrackpadGestureMonitoring {
     private let frameworkPath = "/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport"
 
     private var frameworkHandle: UnsafeMutableRawPointer?
+    private var retainedDeviceList: CFArray?
     private var activeDevices: [MTDeviceRef] = []
 
     private var deviceCreateList: MTDeviceCreateListFunction?
@@ -581,6 +654,13 @@ final class MultitouchFourFingerSwipeMonitor: TrackpadGestureMonitoring {
     }
 
     deinit {
+        MultitouchGestureProcessor.shared.setCallback(nil)
+        for device in activeDevices {
+            unregisterCallback?(device, multitouchContactCallback)
+            deviceStop?(device)
+        }
+        activeDevices.removeAll()
+        retainedDeviceList = nil
         if let handle = frameworkHandle {
             dlclose(handle)
         }
@@ -631,6 +711,7 @@ final class MultitouchFourFingerSwipeMonitor: TrackpadGestureMonitoring {
             startedDevices.append(device)
         }
 
+        retainedDeviceList = startedDevices.isEmpty ? nil : cfArray
         activeDevices = startedDevices
         isMonitoring = !startedDevices.isEmpty
         logger.info("Monitor multitouch iniciado en \(startedDevices.count) trackpad(s).")
@@ -641,6 +722,7 @@ final class MultitouchFourFingerSwipeMonitor: TrackpadGestureMonitoring {
         MultitouchGestureProcessor.shared.setCallback(nil)
 
         guard !activeDevices.isEmpty else {
+            retainedDeviceList = nil
             isMonitoring = false
             return
         }
@@ -651,6 +733,7 @@ final class MultitouchFourFingerSwipeMonitor: TrackpadGestureMonitoring {
         }
 
         activeDevices.removeAll()
+        retainedDeviceList = nil
         isMonitoring = false
         logger.info("Monitor multitouch detenido.")
     }

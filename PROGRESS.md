@@ -16,5 +16,5 @@ Registro de avance de Atlas (macOS 27, SwiftUI + AppKit, Apple Silicon, sin Sand
 - [x] **Fase 2 (Nuevo):** Reordenar pasos arrastrando y soltando en el inspector
 - [x] **Fase 3 (3.2):** Duplicado mejorado (`⌘D`, duplicar en otra app) y galería de plantillas base
 - [x] **Fase 4 (2.1):** Modificador + Gesto / Esquina (`⌃ ⌥ ⇧ ⌘`)
-- [x] **Fase 5 (2.2):** Feedback háptico en el trackpad configurable en Ajustes
+- [ ] **Fase 5 (2.2):** Feedback háptico en el trackpad (en pausa temporal hasta revisar integración con Force Touch)
 - [x] **Fase 6 (2.3):** Apps excluidas en reglas globales (`Todas las apps` excepto X)

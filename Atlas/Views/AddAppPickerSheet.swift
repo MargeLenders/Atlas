@@ -246,15 +246,32 @@ struct AddAppPickerSheet: View {
     }
 
     private func browseApplicationsFolder() {
+        guard let chosen = AtlasAppFilePicker.chooseApplication(title: String(localized: "Elegir aplicación")) else {
+            return
+        }
+        onSelectApp(.specificApp(bundleIdentifier: chosen.bundleIdentifier, appName: chosen.appName))
+        dismiss()
+    }
+}
+
+/// Helper reutilizable para seleccionar una aplicación `.app` desde el disco.
+@MainActor
+enum AtlasAppFilePicker {
+    struct PickedApp {
+        let bundleIdentifier: String
+        let appName: String
+    }
+
+    static func chooseApplication(title: String) -> PickedApp? {
         let panel = NSOpenPanel()
-        panel.title = "Elegir aplicación"
+        panel.title = title
         panel.allowedContentTypes = [.application]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
 
         guard panel.runModal() == .OK, let appUrl = panel.url else {
-            return
+            return nil
         }
 
         let bundle = Bundle(url: appUrl)
@@ -263,8 +280,7 @@ struct AddAppPickerSheet: View {
             ?? (bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String)
             ?? appUrl.deletingPathExtension().lastPathComponent
 
-        onSelectApp(.specificApp(bundleIdentifier: bundleId, appName: appName))
-        dismiss()
+        return PickedApp(bundleIdentifier: bundleId, appName: appName)
     }
 }
 

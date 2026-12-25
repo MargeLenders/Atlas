@@ -10,9 +10,15 @@ struct ShortcutRecorderView: View {
     var allowClear: Bool = true
     var onRecordingStateChanged: ((Bool) -> Void)?
 
+    @State private var recorderId = UUID()
     @State private var isRecording = false
     @State private var localMonitor: Any?
+    @State private var resignWindowObserver: NSObjectProtocol?
+    @State private var resignAppObserver: NSObjectProtocol?
+    @State private var otherRecorderObserver: NSObjectProtocol?
     @State private var hintMessage: String?
+
+    private static let recorderStartedNotification = Notification.Name("com.jadeOsprey.Atlas.shortcutRecorderDidStart")
 
     var body: some View {
         HStack(spacing: 6) {
@@ -78,9 +84,49 @@ struct ShortcutRecorderView: View {
     }
 
     private func startRecording() {
+        guard !isRecording else { return }
+
+        NotificationCenter.default.post(
+            name: Self.recorderStartedNotification,
+            object: nil,
+            userInfo: ["recorderId": recorderId]
+        )
+
         hintMessage = nil
         isRecording = true
         onRecordingStateChanged?(true)
+
+        resignWindowObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                stopRecording()
+            }
+        }
+
+        resignAppObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                stopRecording()
+            }
+        }
+
+        otherRecorderObserver = NotificationCenter.default.addObserver(
+            forName: Self.recorderStartedNotification,
+            object: nil,
+            queue: .main
+        ) { notification in
+            let otherId = notification.userInfo?["recorderId"] as? UUID
+            guard otherId != recorderId else { return }
+            Task { @MainActor in
+                stopRecording()
+            }
+        }
 
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let keyCode = event.keyCode
@@ -113,6 +159,18 @@ struct ShortcutRecorderView: View {
         if let localMonitor {
             NSEvent.removeMonitor(localMonitor)
             self.localMonitor = nil
+        }
+        if let resignWindowObserver {
+            NotificationCenter.default.removeObserver(resignWindowObserver)
+            self.resignWindowObserver = nil
+        }
+        if let resignAppObserver {
+            NotificationCenter.default.removeObserver(resignAppObserver)
+            self.resignAppObserver = nil
+        }
+        if let otherRecorderObserver {
+            NotificationCenter.default.removeObserver(otherRecorderObserver)
+            self.otherRecorderObserver = nil
         }
         if isRecording {
             isRecording = false

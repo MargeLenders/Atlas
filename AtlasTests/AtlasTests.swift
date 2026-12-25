@@ -467,6 +467,27 @@ struct AtlasAutomationTests {
         #expect(otherAppCopy?.name == original.name)
         #expect(otherAppCopy?.trigger == original.trigger)
         #expect(otherAppCopy?.steps.first?.id != original.steps.first?.id)
+
+        // Duplicar hacia la misma app limpia el atajo y añade "(copia)"
+        let sameTargetCopy = store.duplicateAutomation(id: original.id, targetAppScope: original.appScope)
+        #expect(sameTargetCopy?.name == "Cerrar pestaña (copia)")
+        #expect(sameTargetCopy?.trigger == .keyboard(keyCombo: nil))
+
+        // Duplicar una regla global con exclusiones hacia una app específica limpia las exclusiones
+        let globalWithExclusions = AtlasAutomation(
+            name: "Global con exclusión",
+            appScope: .allApps,
+            excludedApps: [ExcludedApp(bundleIdentifier: "com.apple.Safari", appName: "Safari")],
+            trigger: .gesture(gesture: .threeFingerTap),
+            isEnabled: true,
+            steps: [SequenceStep(kind: .systemAction(action: .mediaPlayPause))]
+        )
+        store.automations.append(globalWithExclusions)
+        let specificFromGlobal = store.duplicateAutomation(id: globalWithExclusions.id, targetAppScope: finderScope)
+        #expect(specificFromGlobal?.excludedApps.isEmpty == true)
+
+        // uniqueAppsCount solo cuenta apps específicas (no cuenta "Todas las apps")
+        #expect(store.uniqueAppsCount == 2)
     }
 
     @Test("Todas las acciones del sistema están agrupadas y las de navegación existen")
@@ -477,5 +498,73 @@ struct AtlasAutomationTests {
         #expect(groupedActions.contains(.switchWindowSameApp))
         #expect(groupedActions.contains(.nextTab))
         #expect(groupedActions.contains(.previousTab))
+
+        // Las acciones que envían eventos sintéticos de teclado/media requieren Accesibilidad
+        #expect(SystemActionKind.volumeMute.requiresAccessibilityPermission == true)
+        #expect(SystemActionKind.nextSpace.requiresAccessibilityPermission == true)
+        #expect(SystemActionKind.lockScreen.requiresAccessibilityPermission == true)
+        #expect(SystemActionKind.missionControl.requiresAccessibilityPermission == false)
+        #expect(SystemActionKind.sleepDisplay.requiresAccessibilityPermission == false)
+    }
+
+    // MARK: - 9. Resiliencia ante archivos dañados
+
+    @Test("Si automations.json está dañado, se guarda una copia en Backups antes de restaurar el valor por defecto")
+    func corruptedAutomationsFileIsBackedUpBeforeRecovery() throws {
+        let tempFolder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("atlas-corrupted-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempFolder) }
+
+        let corruptedContent = "{ esto no es json valido"
+        let storageUrl = tempFolder.appendingPathComponent("automations.json")
+        try Data(corruptedContent.utf8).write(to: storageUrl)
+
+        let store = AutomationStore(storageFolderUrl: tempFolder)
+        #expect(store.automations.count == 1)
+
+        let backupsFolder = tempFolder.appendingPathComponent("Backups", isDirectory: true)
+        let backupFiles = try FileManager.default.contentsOfDirectory(
+            at: backupsFolder,
+            includingPropertiesForKeys: nil
+        )
+        let corruptedBackup = backupFiles.first { $0.lastPathComponent.hasPrefix("corrupted-automations-") }
+        #expect(corruptedBackup != nil)
+
+        if let corruptedBackup {
+            let savedRaw = try String(contentsOf: corruptedBackup, encoding: .utf8)
+            #expect(savedRaw == corruptedContent)
+        }
+    }
+
+    @Test("Un respaldo v3 corrupto devuelve el error de v3 sin confundirlo con formato v2")
+    func corruptedV3BackupReportsV3Error() {
+        let brokenV3Json = """
+        {
+          "version": 3,
+          "exportedAt": "2026-12-25T12:00:00Z",
+          "isAtlasActive": true,
+          "executionSettings": {},
+          "automations": [
+            {
+              "name": "Rota",
+              "appScope": { "allApps": {} },
+              "trigger": { "desconocido": {} }
+            }
+          ]
+        }
+        """
+
+        let store = AutomationStore(isPreview: true)
+        do {
+            _ = try store.decodeBackupData(Data(brokenV3Json.utf8))
+            Issue.record("Debería haber lanzado un error de decodificación")
+        } catch let error as DecodingError {
+            let description = String(describing: error)
+            #expect(!description.contains("isTrackpadGestureEnabled"))
+            #expect(description.contains("AutomationTrigger"))
+        } catch {
+            Issue.record("Error inesperado: \(error)")
+        }
     }
 }

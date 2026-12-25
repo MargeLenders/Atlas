@@ -53,7 +53,7 @@ final class MissionControlLauncherService {
         let eventSource = CGEventSource(stateID: .hidSystemState)
 
         // Si Mission Control ya está abierto, cerrarlo sin mover el cursor.
-        if isMissionControlActive() {
+        if await isMissionControlActive() {
             logger.debug("Mission Control ya activo; cerrando directamente.")
             await invokeMissionControlFast(eventSource: eventSource)
             return
@@ -97,13 +97,20 @@ final class MissionControlLauncherService {
         _ = await launchMissionControl(eventSource: eventSource)
     }
 
-    private func isMissionControlActive() -> Bool {
+    private func isMissionControlActive() async -> Bool {
         guard AXIsProcessTrusted(),
-              let dockApp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else {
+              let dockPid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier else {
             return false
         }
 
-        let dockElement = AXUIElementCreateApplication(dockApp.processIdentifier)
+        return await Task.detached(priority: .userInitiated) {
+            Self.checkMissionControlActiveSynchronously(dockProcessId: dockPid)
+        }.value
+    }
+
+    nonisolated private static func checkMissionControlActiveSynchronously(dockProcessId: pid_t) -> Bool {
+        let dockElement = AXUIElementCreateApplication(dockProcessId)
+        AXUIElementSetMessagingTimeout(dockElement, 0.4)
         var childrenRef: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(dockElement, kAXChildrenAttribute as CFString, &childrenRef)
         guard error == .success, let children = childrenRef as? [AXUIElement] else {
@@ -183,6 +190,8 @@ final class MissionControlLauncherService {
 
         keyDown.flags = flags
         keyUp.flags = flags
+        keyDown.setIntegerValueField(.eventSourceUserData, value: SyntheticEventMarker.userData)
+        keyUp.setIntegerValueField(.eventSourceUserData, value: SyntheticEventMarker.userData)
         keyDown.post(tap: .cghidEventTap)
         keyUp.post(tap: .cghidEventTap)
     }

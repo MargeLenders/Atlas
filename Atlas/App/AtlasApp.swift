@@ -86,6 +86,8 @@ final class AtlasMenuBarController {
     private let feedbackHudController = SequenceFeedbackHudController()
     private let settingsWindowController = ShortcutSequencesWindowController()
     private var wakeObserver: NSObjectProtocol?
+    private var appActiveObserver: NSObjectProtocol?
+    private var activeShortcutRecorderCount = 0
 
     private(set) var isAtlasActive = true
     private(set) var isMenuBarIconVisible = true
@@ -152,6 +154,7 @@ final class AtlasMenuBarController {
         let shouldBeActive = UserDefaults.standard.bool(forKey: PreferenceKey.atlasActive)
         setAtlasActive(shouldBeActive)
         observeSystemWake()
+        observeAppActivation()
     }
 
     func openSettingsWindow() {
@@ -162,6 +165,10 @@ final class AtlasMenuBarController {
 
     func refreshPermissions() {
         hasAccessibilityPermission = missionControlLauncherService.isAccessibilityGranted
+        if isAtlasActive && hasAccessibilityPermission && !globalShortcutMonitor.isRunning {
+            startShortcutMonitorIfPossible()
+            syncMonitors(with: automationStore.automations)
+        }
     }
 
     func refreshLaunchAtLoginStatus() {
@@ -188,7 +195,17 @@ final class AtlasMenuBarController {
     }
 
     func setRecordingShortcut(_ isRecording: Bool) {
-        globalShortcutMonitor.isPausedForRecording = isRecording
+        if isRecording {
+            activeShortcutRecorderCount += 1
+        } else {
+            activeShortcutRecorderCount = max(0, activeShortcutRecorderCount - 1)
+        }
+        globalShortcutMonitor.isPausedForRecording = activeShortcutRecorderCount > 0
+    }
+
+    func resetShortcutRecordingState() {
+        activeShortcutRecorderCount = 0
+        globalShortcutMonitor.isPausedForRecording = false
     }
 
     func setMenuBarIconVisible(_ visible: Bool) {
@@ -211,6 +228,7 @@ final class AtlasMenuBarController {
             syncMonitors(with: automationStore.automations)
         } else {
             globalShortcutMonitor.isKeyboardShortcutsEnabled = false
+            globalShortcutMonitor.stop()
             trackpadMonitor.stopMonitoring()
         }
     }
@@ -222,13 +240,6 @@ final class AtlasMenuBarController {
 
     func testAutomation(_ automation: AtlasAutomation) {
         runAutomation(automation, activateTargetApp: true, showSuccessFeedback: true)
-    }
-
-    func triggerNow() {
-        refreshPermissions()
-        Task { @MainActor in
-            await missionControlLauncherService.runSequence()
-        }
     }
 
     func exportBackupData() throws -> Data {
@@ -269,6 +280,9 @@ final class AtlasMenuBarController {
         systemActionService.stopObserving()
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+        }
+        if let appActiveObserver {
+            NotificationCenter.default.removeObserver(appActiveObserver)
         }
         NSApp.terminate(nil)
     }
@@ -341,17 +355,20 @@ final class AtlasMenuBarController {
         let clickGesture = corner.clickGesture
         let frontmostBundleId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let activeModifiers = currentKeyboardModifiers()
-        guard automationStore.matchingAutomation(
+        guard let matchedAutomation = automationStore.matchingAutomation(
             for: clickGesture,
             modifiers: activeModifiers,
             frontmostBundleIdentifier: frontmostBundleId
-        ) != nil else {
+        ) else {
             return false
         }
 
         trackpadMonitor.markPhysicalClickHandled()
+        lastDetectedGesture = clickGesture
+        lastDetectedGestureSequenceNumber += 1
+
         Task { @MainActor [weak self] in
-            await self?.handleDetectedTrackpadGesture(clickGesture)
+            self?.runAutomation(matchedAutomation, activateTargetApp: false, showSuccessFeedback: false)
         }
         return true
     }
@@ -402,6 +419,18 @@ final class AtlasMenuBarController {
                     self.startTrackpadMonitorIfPossible()
                     self.syncMonitors(with: self.automationStore.automations)
                 }
+            }
+        }
+    }
+
+    private func observeAppActivation() {
+        appActiveObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshPermissions()
             }
         }
     }

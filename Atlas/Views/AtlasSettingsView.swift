@@ -767,12 +767,11 @@ struct AtlasSettingsView: View {
     @ViewBuilder
     private var rightInspectorColumn: some View {
         if let selectedId = selectedAutomationId,
-           let initialAutomation = store.automations.first(where: { $0.id == selectedId }) {
-            let currentAutomation = store.automations.first(where: { $0.id == selectedId }) ?? initialAutomation
+           let currentAutomation = store.automations.first(where: { $0.id == selectedId }) {
             AutomationInspectorView(
                 automation: Binding(
                     get: {
-                        store.automations.first(where: { $0.id == selectedId }) ?? initialAutomation
+                        store.automations.first(where: { $0.id == selectedId }) ?? currentAutomation
                     },
                     set: { updated in
                         if let idx = store.automations.firstIndex(where: { $0.id == selectedId }) {
@@ -1108,10 +1107,25 @@ private struct AtlasGeneralSettingsView: View {
         }
     }
 
+    private var backupSummaryText: String {
+        let automationCount = store.automations.count
+        let automationLabel = automationCount == 1
+            ? String(localized: "1 automatización")
+            : String(localized: "\(automationCount) automatizaciones")
+        let appsCount = store.uniqueAppsCount
+        if appsCount == 0 {
+            return String(localized: "Incluye \(automationLabel) y tus ajustes. Formato JSON con número de versión.")
+        }
+        let appsLabel = appsCount == 1
+            ? String(localized: "1 app específica")
+            : String(localized: "\(appsCount) apps específicas")
+        return String(localized: "Incluye \(automationLabel), \(appsLabel) y tus ajustes. Formato JSON con número de versión.")
+    }
+
     private var backupCard: some View {
         settingsCard(title: "Copia de seguridad") {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Incluye \(store.automations.count) automatizaciones, \(store.uniqueAppsCount) apps y tus ajustes. Formato JSON con número de versión.")
+                Text(backupSummaryText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

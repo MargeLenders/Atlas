@@ -239,6 +239,7 @@ final class SystemActionService {
     }
 
     private func toggleAppearanceDarkMode() {
+        let logger = self.logger
         Task.detached(priority: .userInitiated) {
             let scriptSource = """
             tell application "System Events"
@@ -247,8 +248,23 @@ final class SystemActionService {
                 end tell
             end tell
             """
-            var errorInfo: NSDictionary?
-            NSAppleScript(source: scriptSource)?.executeAndReturnError(&errorInfo)
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            process.arguments = ["-e", scriptSource]
+            let errorPipe = Pipe()
+            process.standardError = errorPipe
+            do {
+                try process.run()
+                process.waitUntilExit()
+                if process.terminationStatus != 0 {
+                    let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
+                    let errorMessage = String(data: errorData, encoding: .utf8)?
+                        .trimmingCharacters(in: .whitespacesAndNewlines) ?? "código \(process.terminationStatus)"
+                    logger.warning("No se pudo alternar el Modo Oscuro (verifica permiso de Automatización con System Events): \(errorMessage)")
+                }
+            } catch {
+                logger.error("No se pudo lanzar osascript para alternar Modo Oscuro: \(error.localizedDescription)")
+            }
         }
     }
 }

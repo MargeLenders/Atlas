@@ -47,6 +47,20 @@ enum SystemActionKind: String, Codable, CaseIterable, Hashable, Sendable, Identi
 
     var id: String { rawValue }
 
+    /// Indica si la acción envía eventos sintéticos de teclado/multimedia que requieren permiso de Accesibilidad.
+    var requiresAccessibilityPermission: Bool {
+        switch self {
+        case .previousSpace, .nextSpace, .switchApp, .switchWindowSameApp,
+             .nextTab, .previousTab, .volumeUp, .volumeDown, .volumeMute,
+             .brightnessUp, .brightnessDown, .mediaPlayPause, .mediaNext,
+             .mediaPrevious, .lockScreen:
+            return true
+        case .missionControl, .appExpose, .showDesktop, .previousApp,
+             .startScreenSaver, .sleepDisplay, .toggleDarkMode:
+            return false
+        }
+    }
+
     var displayName: String {
         switch self {
         case .missionControl: return String(localized: "Mission Control + Spaces")
