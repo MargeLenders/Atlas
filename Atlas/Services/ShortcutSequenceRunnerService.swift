@@ -58,7 +58,9 @@ final class ShortcutSequenceRunnerService {
             switch step.kind {
             case .menuAction, .keystroke:
                 return true
-            case .delay, .systemAction, .launchOrToggleApp:
+            case .systemAction(let action):
+                return action.requiresAccessibilityPermission
+            case .delay, .launchOrToggleApp:
                 return false
             }
         }
@@ -81,7 +83,7 @@ final class ShortcutSequenceRunnerService {
         isRunning = true
         defer { isRunning = false }
 
-        let targetProcessId: pid_t?
+        var explicitTargetProcessId: pid_t?
         if activateTargetApp, case .specificApp(let bundleIdentifier, let appName) = sequence.appScope {
             guard let runningApp = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).first else {
                 return .failure(
@@ -92,9 +94,7 @@ final class ShortcutSequenceRunnerService {
             }
             runningApp.activate(options: [])
             try? await Task.sleep(for: .milliseconds(260))
-            targetProcessId = runningApp.processIdentifier
-        } else {
-            targetProcessId = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            explicitTargetProcessId = runningApp.processIdentifier
         }
 
         let interStepDelayMs = max(0, min(settings.minimumInterStepDelayMs, 5_000))
@@ -106,12 +106,19 @@ final class ShortcutSequenceRunnerService {
 
             switch step.kind {
             case .menuAction(let menuPath):
-                guard let processId = targetProcessId else {
-                    return .failure(
-                        stepNumber: stepNumber,
-                        stepSummary: step.kind.summaryText,
-                        reason: "No se pudo identificar la app activa."
-                    )
+                let resolvedProcessId = explicitTargetProcessId ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
+                guard let processId = resolvedProcessId else {
+                    let reason = "No se pudo identificar la app activa."
+                    if shouldIgnoreFailure {
+                        logger.info("Paso \(stepNumber) omitido: \(reason)")
+                    } else {
+                        return .failure(
+                            stepNumber: stepNumber,
+                            stepSummary: step.kind.summaryText,
+                            reason: reason
+                        )
+                    }
+                    break
                 }
                 let result = await performMenuAction(
                     menuPath: menuPath,
@@ -151,9 +158,13 @@ final class ShortcutSequenceRunnerService {
                 try? await Task.sleep(for: .milliseconds(clampedMs))
 
             case .systemAction(let action):
+                if action == .previousApp || action == .switchApp {
+                    explicitTargetProcessId = nil
+                }
                 await systemActionService.perform(action)
 
             case .launchOrToggleApp(let bundleIdentifier, _):
+                explicitTargetProcessId = nil
                 await systemActionService.launchOrToggleApp(bundleIdentifier: bundleIdentifier)
             }
 

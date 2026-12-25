@@ -351,17 +351,20 @@ final class AtlasMenuBarController {
         let clickGesture = corner.clickGesture
         let frontmostBundleId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let activeModifiers = currentKeyboardModifiers()
-        guard automationStore.matchingAutomation(
+        guard let matchedAutomation = automationStore.matchingAutomation(
             for: clickGesture,
             modifiers: activeModifiers,
             frontmostBundleIdentifier: frontmostBundleId
-        ) != nil else {
+        ) else {
             return false
         }
 
         trackpadMonitor.markPhysicalClickHandled()
+        lastDetectedGesture = clickGesture
+        lastDetectedGestureSequenceNumber += 1
+
         Task { @MainActor [weak self] in
-            await self?.handleDetectedTrackpadGesture(clickGesture)
+            self?.runAutomation(matchedAutomation, activateTargetApp: false, showSuccessFeedback: false)
         }
         return true
     }

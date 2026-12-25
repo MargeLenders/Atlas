@@ -477,6 +477,13 @@ struct AtlasAutomationTests {
         #expect(groupedActions.contains(.switchWindowSameApp))
         #expect(groupedActions.contains(.nextTab))
         #expect(groupedActions.contains(.previousTab))
+
+        // Las acciones que envían eventos sintéticos de teclado/media requieren Accesibilidad
+        #expect(SystemActionKind.volumeMute.requiresAccessibilityPermission == true)
+        #expect(SystemActionKind.nextSpace.requiresAccessibilityPermission == true)
+        #expect(SystemActionKind.lockScreen.requiresAccessibilityPermission == true)
+        #expect(SystemActionKind.missionControl.requiresAccessibilityPermission == false)
+        #expect(SystemActionKind.sleepDisplay.requiresAccessibilityPermission == false)
     }
 
     // MARK: - 9. Resiliencia ante archivos dañados
